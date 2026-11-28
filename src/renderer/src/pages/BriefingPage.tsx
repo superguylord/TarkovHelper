@@ -9,21 +9,18 @@ import type { Nav } from '../MainApp'
 import { questState } from '../questLogic'
 import { FLEA_LEVEL, buildPlan, fleaOpen, mapPriority, sellingTraders } from '../raidPlan'
 
-// отметки в плане рейда, у каждого персонажа свои:
-// ownedItems — предмет уже есть; lostItems — предмета нет (например, потерян в рейде), а купить негде
-type ItemList = 'ownedItems' | 'lostItems'
-function loadList(list: ItemList, profile: string): string[] {
+// Отметки «У меня есть» / «Нету» хранятся в прогрессе персонажа (их видит и карта). Раньше они лежали
+// в памяти окна — переносим их оттуда один раз.
+function migrateMarks(profile: string): void {
   try {
-    return JSON.parse(localStorage.getItem(`${list}:${profile}`) ?? '[]')
+    for (const [list, mark] of [['ownedItems', 'owned'], ['lostItems', 'lost']] as const) {
+      const key = `${list}:${profile}`
+      const items: string[] = JSON.parse(localStorage.getItem(key) ?? '[]')
+      for (const name of items) window.api.setItemMark(name, mark)
+      localStorage.removeItem(key)
+    }
   } catch {
-    return []
-  }
-}
-function saveList(list: ItemList, profile: string, items: string[]): void {
-  try {
-    localStorage.setItem(`${list}:${profile}`, JSON.stringify(items))
-  } catch {
-    // без сохранения отметка проживёт до закрытия окна
+    // нечего переносить
   }
 }
 
@@ -81,12 +78,7 @@ export function BriefingPage({ s, nav }: { s: AppState; nav: Nav }) {
   const priority = useMemo(() => (data ? mapPriority(data, progress) : []), [data, progress])
   const [selected, setSelected] = useState<string | null>(null)
   const profile = live?.profile ?? 'pvp'
-  const [owned, setOwned] = useState<string[]>(() => loadList('ownedItems', profile))
-  const [lost, setLost] = useState<string[]>(() => loadList('lostItems', profile))
-  useEffect(() => {
-    setOwned(loadList('ownedItems', profile))
-    setLost(loadList('lostItems', profile))
-  }, [profile])
+  useEffect(() => migrateMarks(profile), [profile])
   const traders = useMemo(() => (data ? sellingTraders(data) : []), [data])
 
   // по умолчанию — карта, на которой игрок сейчас, иначе самая выгодная
@@ -114,19 +106,13 @@ export function BriefingPage({ s, nav }: { s: AppState; nav: Nav }) {
       : { ...b, chance: 0, note: `Сейчас на другой локации: ${seen.mapName}, доклад ${timeAgo(seen.at)} (tarkov.help)` }
   })
 
-  const plan = (p = progress, o = owned, l = lost) => buildPlan(data, map, p, new Set(o), new Set(l))
+  const plan = (p = progress) => buildPlan(data, map, p)
   const makePlan = () => nav.setPlan(plan())
   const shownPlan = nav.plan && nav.plan.map === map.normalizedName ? nav.plan : null
-  // отметки сразу пересобирают план: «у меня есть» возвращает квест в план, «нету» — убирает
-  const setMarks = (o: string[], l: string[]) => {
-    setOwned(o)
-    setLost(l)
-    saveList('ownedItems', profile, o)
-    saveList('lostItems', profile, l)
-    nav.setPlan(plan(progress, o, l))
-  }
-  const markOwned = (name: string) => setMarks([...new Set([...owned, name])], lost.filter((n) => n !== name))
-  const markLost = (name: string) => setMarks(owned.filter((n) => n !== name), [...new Set([...lost, name])])
+  // отметки сразу пересобирают план: «у меня есть» возвращает квест в план, «нету» — убирает (и с карты тоже)
+  const mark = async (name: string, m: 'owned' | 'lost') => nav.setPlan(plan(await window.api.setItemMark(name, m)))
+  const markOwned = (name: string) => mark(name, 'owned')
+  const markLost = (name: string) => mark(name, 'lost')
   const setTrader = async (name: string, level: number) => {
     const p = await window.api.setTraderLevel(name, level)
     if (shownPlan) nav.setPlan(plan(p))

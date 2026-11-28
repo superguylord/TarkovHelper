@@ -29,19 +29,47 @@ export function QuestDetails({ task, progress, map }: { task: Task; progress: Pr
       <ul className="qd-objectives">
         {objectives.map((o) => {
           const done = !!progress.objectives[o.id]
+          // цель с количеством: счётчик, галочка ставится сама, когда набрано нужное
+          const total = o.count ?? 1
+          const cur = done ? total : Math.min(progress.objectiveCounts?.[o.id] ?? 0, total)
+          const setCount = (n: number) => window.api.setObjectiveCount(o.id, n, total)
           return (
             <li key={o.id} className={done ? 'done' : ''}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={done}
-                  onChange={(e) => window.api.setObjectiveDone(o.id, e.target.checked)}
-                />
-                <span>
-                  {o.description}
-                  {o.optional && <span className="muted"> (необязательно)</span>}
-                </span>
-              </label>
+              <div className="qd-obj-row">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={done}
+                    onChange={(e) =>
+                      total > 1
+                        ? setCount(e.target.checked ? total : Math.min(cur, total - 1))
+                        : window.api.setObjectiveDone(o.id, e.target.checked)
+                    }
+                  />
+                  <span>
+                    {o.description}
+                    {o.optional && <span className="muted"> (необязательно)</span>}
+                  </span>
+                </label>
+                {total > 1 && (
+                  <div className="qd-count" title="Сколько уже сделано">
+                    <button className="qd-step" disabled={cur <= 0} onClick={() => setCount(cur - 1)}>
+                      −
+                    </button>
+                    <input
+                      type="number"
+                      min={0}
+                      max={total}
+                      value={cur}
+                      onChange={(e) => setCount(Number(e.target.value) || 0)}
+                    />
+                    <span className="qd-total">/ {total}</span>
+                    <button className="qd-step" disabled={cur >= total} onClick={() => setCount(cur + 1)}>
+                      +
+                    </button>
+                  </div>
+                )}
+              </div>
               {!done && (o.hints ?? []).length > 0 && (
                 <ul className="qd-hints">
                   {o.hints.map((h, i) => (

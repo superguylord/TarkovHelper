@@ -5,7 +5,8 @@ import { readJson, writeJson } from './store'
 // Сезонные квесты (сейчас — KORD BREACH). В данных tarkov.dev их нет, поэтому берём с tarkov.help:
 // статья сезона даёт ссылки на квесты, у каждого квеста в API есть цели, торговец и связи
 // «предыдущий / следующий» — по ним добираем квесты, которых в статье ещё нет.
-// Игровых номеров квестов tarkov.help не даёт, поэтому по логам их не отследить — статус отмечается вручную.
+// Игровых номеров квестов tarkov.help не даёт: квест связывается с номером из логов игры (quest-links.json,
+// см. autoLinkSeason в index.ts), а пока не связан — статус отмечается вручную.
 
 const SITE = 'https://tarkov.help'
 const HEADERS = { 'User-Agent': 'Mozilla/5.0 TarkovHelper' }
@@ -76,8 +77,11 @@ export async function getSeasonQuests(): Promise<SeasonQuest[]> {
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-/** Сезонный квест в виде обычного квеста приложения. Карты цели находим по названию локации в тексте. */
-export function toSeasonTask(q: SeasonQuest, data: GameData): Task {
+/**
+ * Сезонный квест в виде обычного квеста приложения. Карты цели находим по названию локации в тексте.
+ * idOf — номер квеста: игровой, если квест связан с ним (тогда статус приходит из логов), иначе kord:<адрес>.
+ */
+export function toSeasonTask(q: SeasonQuest, data: GameData, idOf: (slug: string) => string = (s) => `kord:${s}`): Task {
   const mapsIn = (text: string) =>
     data.maps
       .filter((m) => new RegExp(`(^|[^а-яё])${escapeRe(m.name)}([^а-яё]|$)`, 'i').test(text))
@@ -85,8 +89,9 @@ export function toSeasonTask(q: SeasonQuest, data: GameData): Task {
   const objectives = q.goals.map((g, i) => ({
     id: `kord:${q.slug}:${i}`,
     type: 'season',
-    description: g.qty > 1 ? `${g.name} (${g.qty})` : g.name,
+    description: g.name,
     optional: false,
+    ...(g.qty > 1 ? { count: g.qty } : {}),
     maps: mapsIn(g.name),
     points: [],
     hints: [],
@@ -94,14 +99,14 @@ export function toSeasonTask(q: SeasonQuest, data: GameData): Task {
   }))
   const maps = [...new Set(objectives.flatMap((o) => o.maps))]
   return {
-    id: `kord:${q.slug}`,
+    id: idOf(q.slug),
     name: q.name,
     trader: data.traders.find((t) => t.id === q.traderId)?.name ?? '',
     map: maps.length === 1 ? maps[0] : null,
     minPlayerLevel: 0,
     kappaRequired: false,
     wikiLink: `${SITE}/ru/quest/${q.slug}`,
-    requires: q.parents.map((p) => ({ taskId: `kord:${p}`, status: ['complete'] })),
+    requires: q.parents.map((p) => ({ taskId: idOf(p), status: ['complete'] })),
     neededKeys: [],
     objectives,
     season: SEASON_NAME,

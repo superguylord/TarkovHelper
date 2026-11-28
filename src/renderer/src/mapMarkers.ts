@@ -18,21 +18,46 @@ export interface MarkerOptions {
   extracts: boolean
   faction: Faction
   selectedTask: string | null
+  hiddenTasks?: ReadonlySet<string> // квесты, которые не показываем (нужный предмет отмечен «Нету»)
 }
 
 // задания на убийство не привязаны к точке — маркер для них только мешает
 const isKill = (o: TaskObjective) => o.type === 'shoot'
 
-const objectiveOnMap = (o: TaskObjective, map: string) =>
-  o.points.some((p) => p.map === map) || o.maps.includes(map)
+// цели, которые делаются у торговца или в меню, а не в рейде: «передать», «продать», уровень и т.п.
+const OFF_RAID = new Set([
+  'giveItem',
+  'giveQuestItem',
+  'sellItem',
+  'traderLevel',
+  'traderStanding',
+  'taskStatus',
+  'playerLevel',
+  'skill',
+  'experience',
+  'buildWeapon',
+  'dialogue'
+])
 
-/** Взятые квесты, по которым на этой карте есть что делать (с учётом отмеченных целей). */
+/**
+ * Цель относится к этой карте: у неё здесь точки или карта в данных. Цель без карты (например, «найти
+ * в рейде») относим к карте квеста — кроме тех, что делаются вне рейда (сдать предметы торговцу).
+ */
+export function objectiveHere(o: TaskObjective, task: Task, map: string): boolean {
+  if (o.points.some((p) => p.map === map) || o.maps.includes(map)) return true
+  return !o.maps.length && !o.points.length && task.map === map && !OFF_RAID.has(o.type)
+}
+
+/**
+ * Взятые квесты, по которым на этой карте есть что делать. Отмеченные галочкой цели не считаются;
+ * если отмечены все обязательные цели, квест остаётся только сдать — на картах его нет.
+ */
 export function questsOnMap(data: GameData, map: MapInfo, progress: Progress): Task[] {
   return data.tasks.filter((t) => {
     if (questState(t, progress) !== 'active') return false
-    return t.objectives.some(
-      (o) => !progress.objectives[o.id] && (objectiveOnMap(o, map.normalizedName) || t.map === map.normalizedName)
-    )
+    const required = t.objectives.filter((o) => !o.optional)
+    if (required.length && required.every((o) => progress.objectives[o.id])) return false
+    return t.objectives.some((o) => !progress.objectives[o.id] && objectiveHere(o, t, map.normalizedName))
   })
 }
 
@@ -41,6 +66,7 @@ export function buildMarkers(data: GameData, map: MapInfo, progress: Progress, o
   const out: MapMarker[] = []
   if (opts.quests) {
     for (const task of questsOnMap(data, map, progress)) {
+      if (opts.hiddenTasks?.has(task.id)) continue
       const selected = task.id === opts.selectedTask
       for (const obj of task.objectives) {
         if (isKill(obj) || progress.objectives[obj.id]) continue

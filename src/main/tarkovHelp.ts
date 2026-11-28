@@ -151,3 +151,51 @@ export async function getStory(): Promise<StoryNode[]> {
   }
   return story.nodes
 }
+
+// ---------- уровни лояльности ----------
+
+// В текущей версии игры квесты торговцев открываются по уровням лояльности: tarkov.help ведёт страницы
+// «Уровень лояльности - N (Торговец)» со списком квестов. В данных tarkov.dev у многих таких квестов
+// требования лояльности нет — берём его отсюда.
+
+export interface LoyaltyGroup {
+  trader: string // имя торговца, как в игре на русском
+  level: number
+  quests: string[] // нормализованные названия квестов
+}
+
+const LOYALTY_FILE = 'tarkovhelp-loyalty.json'
+type LoyaltyCache = { at: number; groups: LoyaltyGroup[] }
+let loyalty: LoyaltyCache | null = null
+
+/** Название квеста в виде для сравнения (как ключи индекса tarkov.help). */
+export const questKey = (name: string) => norm(name)
+
+export async function getLoyaltyGroups(): Promise<LoyaltyGroup[]> {
+  loyalty ??= readJson<LoyaltyCache>(LOYALTY_FILE, { at: 0, groups: [] })
+  if (loyalty.groups.length && Date.now() - loyalty.at < INDEX_DAYS * 86400_000) return loyalty.groups
+  try {
+    const find = (idx: Index) => Object.entries(idx.slugs).filter(([n]) => /^уровеньлояльности\d/.test(n)).map(([, s]) => s)
+    let pages = find(await loadIndex())
+    if (!pages.length) pages = find(await loadIndex(true))
+    const groups: LoyaltyGroup[] = []
+    for (const slug of pages) {
+      const res = await httpFetch(`${SITE}/api/ru/quests/${encodeURIComponent(slug)}`, { headers: HEADERS }).catch(() => null)
+      if (!res?.ok) continue
+      const q = (await res.json())?.data
+      const m = /(\d)\s*\(([^)]+)\)/.exec(decode(String(q?.name ?? '')))
+      if (!m) continue
+      const quests = (Array.isArray(q.next_quest) ? q.next_quest : [])
+        .map((x: any) => decode(String(x.name ?? '')))
+        .filter((n: string) => n && !/^Уровень лояльности/i.test(n))
+        .map(norm)
+      groups.push({ trader: m[2].trim(), level: Number(m[1]), quests })
+    }
+    if (!groups.length) throw new Error('tarkov.help: группы лояльности не загрузились')
+    loyalty = { at: Date.now(), groups }
+    writeJson(LOYALTY_FILE, loyalty)
+  } catch (e) {
+    if (!loyalty.groups.length) throw e
+  }
+  return loyalty.groups
+}

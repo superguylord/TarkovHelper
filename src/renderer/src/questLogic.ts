@@ -14,6 +14,8 @@ export function questState(task: Task, progress: Progress): QuestState {
   const own = progress.tasks[task.id]
   if (own) return own
   if (task.minPlayerLevel > progress.playerLevel) return 'locked'
+  // нужная лояльность торговцев (если не указана вручную или по квестам — считаем первой)
+  if ((task.traderLevels ?? []).some((r) => (progress.traders?.[r.trader] ?? 1) < r.level)) return 'locked'
   const ok = task.requires.every((r) => {
     const st = progress.tasks[r.taskId]
     // status — список допустимых состояний предыдущего квеста (complete / active / failed)

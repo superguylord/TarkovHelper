@@ -9,6 +9,7 @@ const HOTKEY_LABELS: [keyof Hotkeys, string][] = [
 
 const UPDATE_TEXT: Record<string, string> = {
   dev: 'режим разработки, обновления отключены',
+  local: 'своя сборка — обновляется пересборкой, а не с GitHub',
   idle: 'проверка обновлений скоро начнётся',
   checking: 'проверяю обновления…',
   none: 'установлена последняя версия',
@@ -93,7 +94,7 @@ export function SettingsPage({ s }: { s: AppState }) {
         </p>
         {s.update?.status === 'error' && <p className="small muted">Ошибка: {s.update.error}</p>}
         <div className="row-buttons">
-          <button className="btn" onClick={() => window.api.checkUpdate()} disabled={s.update?.status === 'dev'}>
+          <button className="btn" onClick={() => window.api.checkUpdate()} disabled={s.update?.status === 'dev' || s.update?.status === 'local'}>
             Проверить обновления
           </button>
           {s.update?.status === 'ready' && (

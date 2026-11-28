@@ -10,6 +10,7 @@ const api: Api = {
   setTaskStatus: (id, status) => ipcRenderer.invoke('progress:task', id, status),
   setPlayerLevel: (level) => ipcRenderer.invoke('progress:level', level),
   setObjectiveDone: (id, done) => ipcRenderer.invoke('progress:objective', id, done),
+  setObjectiveCount: (id, count, total) => ipcRenderer.invoke('progress:objective-count', id, count, total),
   setHideoutLevel: (id, level) => ipcRenderer.invoke('progress:hideout', id, level),
   setTraderLevel: (trader, level) => ipcRenderer.invoke('progress:trader', trader, level),
   getGuide: (name, slug) => ipcRenderer.invoke('guide:get', name, slug),
@@ -21,12 +22,16 @@ const api: Api = {
   importFromLogs: () => ipcRenderer.invoke('progress:import'),
   rebuildFromLogs: (apply) => ipcRenderer.invoke('progress:rebuild', apply),
   setStoryChoice: (key, value) => ipcRenderer.invoke('progress:story-choice', key, value),
+  setItemMark: (name, mark) => ipcRenderer.invoke('progress:item-mark', name, mark),
+  setKappaFound: (id, found) => ipcRenderer.invoke('progress:kappa', id, found),
+  linkQuest: (gameId, slug) => ipcRenderer.invoke('quests:link', gameId, slug),
   getLive: () => ipcRenderer.invoke('live:get'),
   setCurrentMap: (map) => ipcRenderer.invoke('live:map', map),
   checkPrice: () => ipcRenderer.invoke('price:check'),
   searchItems: (q) => ipcRenderer.invoke('items:search', q),
   setOverlayMode: (mode) => ipcRenderer.invoke('overlay:mode', mode),
   pickFolder: () => ipcRenderer.invoke('dialog:folder'),
+  invokeExtra: (channel, ...args) => ipcRenderer.invoke(`extra:${channel}`, ...args),
   on(channel, cb) {
     const listener = (_e: unknown, payload: unknown) => cb(payload)
     ipcRenderer.on(channel, listener)

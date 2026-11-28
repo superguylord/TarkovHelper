@@ -6,20 +6,22 @@ import type { UpdateState } from '@shared/types'
 // скачивает её в фоне и ставит при перезапуске (или сразу — по кнопке).
 const CHECK_EVERY = 3 * 60 * 60 * 1000
 
-export function initUpdater(onState: (s: UpdateState) => void) {
+/** enabled = false — своя сборка: она обновляется пересборкой, а установщик с GitHub заменил бы её публичной. */
+export function initUpdater(onState: (s: UpdateState) => void, enabled = true) {
   const current = app.getVersion()
-  let state: UpdateState = { status: app.isPackaged ? 'idle' : 'dev', current }
+  const active = app.isPackaged && enabled
+  let state: UpdateState = { status: !app.isPackaged ? 'dev' : enabled ? 'idle' : 'local', current }
   const set = (patch: Partial<UpdateState>) => {
     state = { ...state, ...patch }
     onState(state)
   }
 
   const check = () => {
-    if (!app.isPackaged) return // в режиме разработки обновлять нечего
+    if (!active) return // в режиме разработки и в своей сборке обновлять нечего
     autoUpdater.checkForUpdates().catch((e) => set({ status: 'error', error: String(e?.message ?? e) }))
   }
 
-  if (app.isPackaged) {
+  if (active) {
     autoUpdater.autoDownload = true
     autoUpdater.autoInstallOnAppQuit = true
     autoUpdater.on('checking-for-update', () => set({ status: 'checking', error: undefined }))

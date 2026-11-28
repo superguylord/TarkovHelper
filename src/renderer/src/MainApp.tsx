@@ -4,14 +4,16 @@ import type { RaidPlan } from './raidPlan'
 import { BriefingPage } from './pages/BriefingPage'
 import { PROFILE_LABEL } from '@shared/types'
 import { StoryPage } from './pages/StoryPage'
+import { KappaPage } from './pages/KappaPage'
 import { HideoutPage } from './pages/HideoutPage'
 import { MapPage } from './pages/MapPage'
 import { QuestsPage } from './pages/QuestsPage'
 import { PricesPage } from './pages/PricesPage'
 import { TradersPage } from './pages/TradersPage'
 import { SettingsPage } from './pages/SettingsPage'
+import { extraSections } from '@extras'
 
-export type Tab = 'briefing' | 'quests' | 'story' | 'map' | 'hideout' | 'prices' | 'traders' | 'settings'
+export type Tab = 'briefing' | 'quests' | 'story' | 'kappa' | 'map' | 'hideout' | 'prices' | 'traders' | 'settings' | `x-${string}`
 
 /** Переходы между разделами и план рейда (живёт, пока открыто окно). */
 export interface Nav {
@@ -29,7 +31,7 @@ const icon = (d: string) => (
   </svg>
 )
 
-const SECTIONS: { title: string; items: [Tab, string, ReactNode][] }[] = [
+const BASE_SECTIONS: { title: string; items: [Tab, string, ReactNode][] }[] = [
   {
     title: 'Операции',
     items: [
@@ -41,7 +43,8 @@ const SECTIONS: { title: string; items: [Tab, string, ReactNode][] }[] = [
     title: 'Квесты',
     items: [
       ['quests', 'Задания', icon('M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01')],
-      ['story', 'Сюжет', icon('M6 3v12M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 9c0 4-6 3-12 6')]
+      ['story', 'Сюжет', icon('M6 3v12M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 9c0 4-6 3-12 6')],
+      ['kappa', 'Каппа', icon('M5 4h14v6a7 7 0 0 1-14 0zM9 21h6M12 17v4M8 9l3 3 5-5')]
     ]
   },
   {
@@ -58,11 +61,25 @@ const SECTIONS: { title: string; items: [Tab, string, ReactNode][] }[] = [
   }
 ]
 
+// дополнительные разделы своей сборки — перед «Системой»
+const extraPages = extraSections.flatMap((sec) => sec.pages)
+const SECTIONS = [
+  ...BASE_SECTIONS.slice(0, -1),
+  ...extraSections.map((sec) => ({
+    title: sec.title,
+    items: sec.pages.map((p): [Tab, string, ReactNode] => [`x-${p.id}`, p.label, icon(p.icon)])
+  })),
+  ...BASE_SECTIONS.slice(-1)
+]
+
 function TabContent({ tab, s, nav }: { tab: Tab; s: AppState; nav: Nav }) {
+  const extra = extraPages.find((p) => `x-${p.id}` === tab)
+  if (extra) return <extra.Page s={s} nav={nav} />
   if (tab === 'briefing') return <BriefingPage s={s} nav={nav} />
   if (tab === 'map') return <MapPage s={s} nav={nav} />
   if (tab === 'quests') return <QuestsPage s={s} />
   if (tab === 'story') return <StoryPage s={s} />
+  if (tab === 'kappa') return <KappaPage s={s} />
   if (tab === 'hideout') return <HideoutPage s={s} />
   if (tab === 'prices') return <PricesPage s={s} />
   if (tab === 'traders') return <TradersPage s={s} />

@@ -9,7 +9,7 @@ export interface LogEvents {
   onMap(nameId: string): void
   onRaid(inRaid: boolean): void
   onMode(profile: Profile): void
-  onTask(taskId: string, status: TaskStatus, profile: Profile, ts: string): void
+  onTask(taskId: string, status: TaskStatus, profile: Profile, ts: string, trader: string): void
   onFlea(profile: Profile): void
   onStatus(text: string): void
 }
@@ -68,14 +68,23 @@ function logDirs(gamePath: string): string[] {
  * Каждое уведомление — JSON-блок после строки со временем ("... Got notification | ChatMessageReceived").
  * lastTs — время последней строки из прошлого куска; возвращает время последней строки этого.
  */
-export function parseTaskEvents(text: string, onTask: (id: string, status: TaskStatus, ts: string) => void, lastTs = ''): string {
-  const re = /^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+)\||"type": (\d+),[^{}]*?"templateId": "([0-9a-f]{24})[ "]/gm
+export function parseTaskEvents(
+  text: string,
+  onTask: (id: string, status: TaskStatus, ts: string, trader: string) => void,
+  lastTs = ''
+): string {
+  // dialogId уведомления — это торговец, от которого пришло сообщение о квесте
+  const re = /^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+)\||"dialogId": "([0-9a-f]{24})"|"type": (\d+),[^{}]*?"templateId": "([0-9a-f]{24})[ "]/gm
   let m: RegExpExecArray | null
+  let trader = ''
   while ((m = re.exec(text))) {
-    if (m[1]) lastTs = m[1]
+    if (m[1]) {
+      lastTs = m[1]
+      trader = ''
+    } else if (m[2]) trader = m[2]
     else {
-      const status = TASK_MESSAGE[Number(m[2])]
-      if (status) onTask(m[3], status, lastTs)
+      const status = TASK_MESSAGE[Number(m[3])]
+      if (status) onTask(m[4], status, lastTs, trader)
     }
   }
   return lastTs
@@ -122,22 +131,24 @@ export class LogWatcher {
    * Проходит по сохранённым логам и возвращает итоговые статусы квестов — отдельно для каждого персонажа.
    * since — время из логов: события до него (включительно) пропускаются. lastTs — время последнего события.
    */
-  importAll(since = ''): { byProfile: Record<Profile, Map<string, TaskStatus>>; lastTs: string } {
+  importAll(since = ''): { byProfile: Record<Profile, Map<string, TaskStatus>>; lastTs: string; traders: Map<string, string> } {
     const byProfile: Record<Profile, Map<string, TaskStatus>> = { pvp: new Map(), season: new Map(), pve: new Map() }
+    const traders = new Map<string, string>()
     let lastTs = since
     for (const dir of logDirs(this.gamePath())) {
       const files = readdirSync(dir)
       const switches: Switches = []
       for (const f of files.filter((f) => f.includes('backend'))) readSwitches(readTail(join(dir, f), 0).text, switches)
       for (const f of files.filter((f) => f.includes('push-notifications'))) {
-        parseTaskEvents(readTail(join(dir, f), 0).text, (id, st, ts) => {
+        parseTaskEvents(readTail(join(dir, f), 0).text, (id, st, ts, trader) => {
+          if (trader) traders.set(id, trader)
           if (since && ts <= since) return
           byProfile[profileAt(switches, ts)].set(id, st)
           if (ts > lastTs) lastTs = ts
         })
       }
     }
-    return { byProfile, lastTs }
+    return { byProfile, lastTs, traders }
   }
 
   private tick(): void {
@@ -188,7 +199,7 @@ export class LogWatcher {
   private handle(kind: 'app' | 'push' | 'backend', text: string): void {
     if (kind === 'push') {
       // квест относится к персонажу, который был активен в момент уведомления (backend-лог читается раньше)
-      this.pushTs = parseTaskEvents(text, (id, st, ts) => this.ev.onTask(id, st, profileAt(this.switches, ts), ts), this.pushTs)
+      this.pushTs = parseTaskEvents(text, (id, st, ts, trader) => this.ev.onTask(id, st, profileAt(this.switches, ts), ts, trader), this.pushTs)
       return
     }
     if (kind === 'backend') {

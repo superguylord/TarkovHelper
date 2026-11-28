@@ -2,3 +2,6 @@ node_modules/
 out/
 dist/
 *.log
+# дополнения только для своей сборки — не публикуются
+src/main/private/
+src/renderer/src/private/

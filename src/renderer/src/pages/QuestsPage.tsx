@@ -57,8 +57,10 @@ export function QuestsPage({ s }: { s: AppState }) {
   const mapName = (n: string | null) => data.maps.find((m) => m.normalizedName === n)?.name ?? 'Любая'
 
   // пересборка квестов персонажа: сначала показываем, что изменится, потом применяем
-  // квесты, которых нет в данных tarkov.dev (новые или событийные), показываем без кода целиком
-  const taskName = (id: string) => data?.tasks.find((t) => t.id === id)?.name ?? `квест не из базы tarkov.dev (…${id.slice(-6)})`
+  // квесты, которых нет в данных tarkov.dev (новые или событийные): торговец из логов и хвост номера
+  const traderOf = (id: string) => data.traders.find((t) => t.id === progress.questTraders?.[id])?.name ?? ''
+  const unknownName = (id: string) => `квест ${traderOf(id) || 'не из данных'} (…${id.slice(-6)})`
+  const taskName = (id: string) => data.tasks.find((t) => t.id === id)?.name ?? unknownName(id)
   const previewRebuild = async () => {
     setImportMsg('')
     setRebuild(await window.api.rebuildFromLogs(false))
@@ -160,11 +162,25 @@ export function QuestsPage({ s }: { s: AppState }) {
             <div className="quest-row" onClick={() => setOpen(open === t.id ? null : t.id)}>
               <span className={`tag tag-${st}`}>{QUEST_STATE_LABEL[st]}</span>
               <span className="quest-name">{t.name}</span>
-              {t.kappaRequired && <span className="tag tag-brass">Kappa</span>}
-              {t.season && <span className="tag tag-season">{t.season}</span>}
+              <span className="quest-tags">
+                {t.kappaRequired && <span className="tag tag-brass">Kappa</span>}
+                {t.season && <span className="tag tag-season">{t.season}</span>}
+              </span>
               <span className="muted">{t.trader}</span>
               <span className="muted">{mapName(t.map)}</span>
-              <span className="muted">{t.minPlayerLevel > 1 ? `ур. ${t.minPlayerLevel}` : ''}</span>
+              <span
+                className="muted"
+                title={(t.traderLevels ?? []).map((r) => `${r.trader}: лояльность ${r.level}`).join('\n') || undefined}
+              >
+                {[
+                  t.minPlayerLevel > 1 ? `ур. ${t.minPlayerLevel}` : '',
+                  (t.traderLevels ?? []).some((r) => r.level > 1)
+                    ? `ЛЛ ${Math.max(...(t.traderLevels ?? []).map((r) => r.level))}`
+                    : ''
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
               <select
                 value={progress.tasks[t.id] ?? ''}
                 onClick={(e) => e.stopPropagation()}
@@ -179,6 +195,14 @@ export function QuestsPage({ s }: { s: AppState }) {
             {open === t.id && (
               <div className="quest-body">
                 <QuestDetails task={t} progress={progress} />
+                {t.season && !t.id.startsWith('kord:') && (
+                  <p className="muted small">
+                    Связан с квестом из игры (…{t.id.slice(-6)}): статус идёт из логов.{' '}
+                    <button className="btn" onClick={() => window.api.linkQuest(t.id, null)}>
+                      Отвязать
+                    </button>
+                  </p>
+                )}
                 <button className="btn btn-brass qd-open" onClick={() => setPageTaskId(t.id)}>
                   Как выполнить (гайд со скриншотами)
                 </button>

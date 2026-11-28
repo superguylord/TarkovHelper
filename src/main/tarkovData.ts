@@ -45,7 +45,7 @@ async function getJson(url: string): Promise<any> {
 }
 
 /** Выгрузка и её русский перевод. */
-async function getDump(mode: GameMode, name: string): Promise<{ data: any; ru: Dict }> {
+export async function getDump(mode: GameMode, name: string): Promise<{ data: any; ru: Dict }> {
   const [dump, ru] = await Promise.all([
     getJson(`${JSON_BASE}/${mode}/${name}`),
     getJson(`${JSON_BASE}/${mode}/${name}_ru`)
@@ -53,7 +53,7 @@ async function getDump(mode: GameMode, name: string): Promise<{ data: any; ru: D
   return { data: dump.data, ru: ru.data ?? ru }
 }
 
-const tr = (ru: Dict, key: string | undefined) => (key ? (ru[key] ?? key) : '')
+export const tr = (ru: Dict, key: string | undefined) => (key ? (ru[key] ?? key) : '')
 
 // названия этажей в maps.json английские
 const LAYER_NAMES: Dict = {
@@ -656,6 +656,7 @@ function toTask(t: any, ru: Dict, traders: Dict, mapName: Dict, name: (id: strin
         type: o.type,
         description: tr(ru, o.description),
         optional: !!o.optional,
+        ...(o.count > 1 ? { count: o.count } : {}),
         maps: (o.maps ?? []).map((id: string) => mapName[id]).filter(Boolean),
         points,
         hints: objectiveHints(o, ru, name),
@@ -752,7 +753,7 @@ function itemsUsedInTasks(tasks: any[]): Map<string, string[]> {
 // версия в имени: при смене формата данных старый кэш просто не читается
 const cacheName = (mode: GameMode) => `gamedata-v${CACHE_VERSION}-${mode}.json`
 
-const CACHE_VERSION = 17
+const CACHE_VERSION = 19
 
 export function loadCached(mode: GameMode): GameData | null {
   for (let v = CACHE_VERSION; v >= 2; v--) {
@@ -764,6 +765,19 @@ export function loadCached(mode: GameMode): GameData | null {
     }
   }
   return null
+}
+
+const COLLECTOR_ID = '5c51aac186f77432ea65c552'
+
+/** Предметы, которые нужно сдать в квесте «Коллекционер» (последний шаг к Каппе). */
+function collectorItems(rawTasks: any[]): GameData['collector'] {
+  const t = rawTasks.find((x) => x.id === COLLECTOR_ID || x.normalizedName === 'collector')
+  if (!t) return undefined
+  const idOf = (x: any) => (typeof x === 'string' ? x : String(x?.id ?? ''))
+  const items = (t.objectives ?? [])
+    .filter((o: any) => o.type === 'giveItem' && (o.items ?? []).length)
+    .map((o: any) => ({ id: idOf(o.items[0]), count: Number(o.count) || 1 }))
+  return { taskId: t.id, items }
 }
 
 /** Старый кэш без новых полей: дополняем пустыми и помечаем, что данные надо обновить. */
@@ -867,7 +881,8 @@ export async function fetchGameData(
     hideout:
       hideout.status === 'fulfilled' && tradersOk
         ? buildHideout(hideout.value, traderNames, itemName)
-        : (same?.hideout ?? [])
+        : (same?.hideout ?? []),
+    collector: tasksV ? collectorItems(rawTasks) : same?.collector
   }
   const complete = !!mapsV && tasksOk && itemsOk
   data.fetchedAt = complete ? Date.now() : (same?.fetchedAt ?? 0)

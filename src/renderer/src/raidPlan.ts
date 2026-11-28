@@ -1,6 +1,6 @@
-import type { BringItem, GameData, Item, MapInfo, Progress } from '@shared/types'
+import type { BringItem, GameData, Item, MapInfo, Progress, Task } from '@shared/types'
 import { FLEA_LEVEL } from '@shared/types'
-import { questsOnMap } from './mapMarkers'
+import { objectiveHere, questsOnMap } from './mapMarkers'
 import { rub } from './questLogic'
 
 export interface PlanItem extends BringItem {
@@ -25,10 +25,13 @@ export interface RaidPlan {
 export { FLEA_LEVEL }
 export const fleaOpen = (progress: Progress) => !!progress.fleaOpen || progress.playerLevel >= FLEA_LEVEL
 
-/** Сколько взятых квестов с незакрытыми целями на каждой карте — по убыванию. */
+/** Сколько взятых квестов с незакрытыми целями на каждой карте — по убыванию (без квестов, где предмет «Нету»). */
 export function mapPriority(data: GameData, progress: Progress): { map: MapInfo; quests: number }[] {
   return data.maps
-    .map((map) => ({ map, quests: questsOnMap(data, map, progress).length }))
+    .map((map) => {
+      const hidden = questsBlockedByMissing(data, map, progress)
+      return { map, quests: questsOnMap(data, map, progress).filter((t) => !hidden.has(t.id)).length }
+    })
     .sort((a, b) => b.quests - a.quests)
 }
 
@@ -71,12 +74,38 @@ export function availability(item: Item, data: GameData, progress: Progress): Av
  * (например, потерял в рейде) и купить их сейчас негде (эта отметка сильнее того, что «продаётся у торговца»:
  * у торговца мог кончиться лимит или товар).
  */
+/** Что нужно взять для квеста на этой карте: предметы целей на этой карте и ключи от неё. */
+export function questNeedsOnMap(task: Task, map: MapInfo, progress: Progress): BringItem[] {
+  const items: BringItem[] = []
+  for (const o of task.objectives) {
+    if (progress.objectives[o.id]) continue
+    if (objectiveHere(o, task, map.normalizedName)) items.push(...(o.bring ?? []))
+  }
+  for (const k of task.neededKeys ?? []) {
+    if (k.map && k.map !== map.normalizedName) continue
+    for (const key of k.keys) {
+      // ключ мог уже попасть в список как один из вариантов («А или Б»)
+      if (!items.some((b) => b.kind === 'key' && b.name.split(' или ').includes(key))) items.push({ name: key, count: 1, kind: 'key' })
+    }
+  }
+  return items
+}
+
+/** Квесты на карте, для которых нужен предмет с отметкой «Нету», — их не показываем на карте. */
+export function questsBlockedByMissing(data: GameData, map: MapInfo, progress: Progress): Set<string> {
+  const lost = new Set(progress.lostItems ?? [])
+  const out = new Set<string>()
+  if (!lost.size) return out
+  for (const t of questsOnMap(data, map, progress)) if (questNeedsOnMap(t, map, progress).some((b) => lost.has(b.name))) out.add(t.id)
+  return out
+}
+
 export function buildPlan(
   data: GameData,
   map: MapInfo,
   progress: Progress,
-  owned: ReadonlySet<string> = new Set(),
-  lost: ReadonlySet<string> = new Set()
+  owned: ReadonlySet<string> = new Set(progress.ownedItems ?? []),
+  lost: ReadonlySet<string> = new Set(progress.lostItems ?? [])
 ): RaidPlan {
   const itemByName = new Map(data.items.map((i) => [i.name, i]))
   const checked = new Map<string, Availability>()
@@ -100,22 +129,7 @@ export function buildPlan(
 
   // что нужно каждому квесту на этой карте
   const perQuest: { quest: string; items: BringItem[] }[] = []
-  for (const task of questsOnMap(data, map, progress)) {
-    const items: BringItem[] = []
-    for (const o of task.objectives) {
-      if (progress.objectives[o.id]) continue
-      const here = o.points.some((p) => p.map === map.normalizedName) || o.maps.includes(map.normalizedName) || (!o.maps.length && task.map === map.normalizedName)
-      if (here) items.push(...(o.bring ?? []))
-    }
-    for (const k of task.neededKeys ?? []) {
-      if (k.map && k.map !== map.normalizedName) continue
-      for (const key of k.keys) {
-        // ключ мог уже попасть в список как один из вариантов («А или Б»)
-        if (!items.some((b) => b.kind === 'key' && b.name.split(' или ').includes(key))) items.push({ name: key, count: 1, kind: 'key' })
-      }
-    }
-    perQuest.push({ quest: task.name, items })
-  }
+  for (const task of questsOnMap(data, map, progress)) perQuest.push({ quest: task.name, items: questNeedsOnMap(task, map, progress) })
 
   const bring = new Map<string, PlanItem>()
   const blocked: BlockedQuest[] = []

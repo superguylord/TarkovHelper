@@ -22,6 +22,9 @@ $publish = $pkg.build.publish | Select-Object -First 1
 $repo = "$($publish.owner)/$($publish.repo)"
 
 if ((git status --porcelain) -ne $null) { throw 'Есть незакоммиченные изменения — сначала закоммитьте их.' }
+# дополнения своей сборки (src/**/private) не публикуются: их не должно быть ни в git, ни в установщике
+if (git ls-files src/main/private src/renderer/src/private) { throw 'Папки private попали в git — уберите их из репозитория.' }
+$env:TH_PUBLIC = '1'
 
 if ($Version) { npm version $Version --no-git-tag-version --allow-same-version | Out-Null }
 else { npm version $Bump --no-git-tag-version | Out-Null }
@@ -31,6 +34,10 @@ npm run typecheck
 if ($LASTEXITCODE -ne 0) { throw 'Ошибки типов — выпуск остановлен.' }
 npm run installer
 if ($LASTEXITCODE -ne 0) { throw 'Сборка установщика не удалась.' }
+
+if (Select-String -Path out\main\*.js, out\renderer\assets\*.js -Pattern 'th-extras-build' -SimpleMatch -Quiet) {
+  throw 'В публичную сборку попали дополнения своей сборки — выпуск остановлен.'
+}
 
 $setup = "dist\TarkovHelper-Setup-$version.exe"
 foreach ($f in @($setup, "$setup.blockmap", 'dist\latest.yml')) { if (-not (Test-Path $f)) { throw "Нет файла $f" } }
@@ -43,3 +50,8 @@ git push origin HEAD --tags
 if (-not $Notes) { $Notes = "TarkovHelper $version" }
 gh release create "v$version" $setup "$setup.blockmap" 'dist\latest.yml' --repo $repo --title "TarkovHelper $version" --notes $Notes
 Write-Host "Готово: https://github.com/$repo/releases/tag/v$version"
+
+# установщик пересобрал dist\win-unpacked публичной версией — возвращаем свою сборку с дополнениями
+Remove-Item Env:TH_PUBLIC
+npm run pack
+if ($LASTEXITCODE -ne 0) { throw 'Своя сборка не пересобралась — запустите npm run pack.' }

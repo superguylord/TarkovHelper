@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { AppState } from '../useAppState'
 import { MapView, type MapMarker, type MapPoi } from '../components/MapView'
-import { questState } from '../questLogic'
+import { questsBlockedByMissing } from '../raidPlan'
 import type { MapLock, MapLoot } from '@shared/types'
 import { QuestPage } from './QuestPage'
 import { buildMarkers, loadFaction, questsOnMap, type Faction } from '../mapMarkers'
@@ -103,14 +103,16 @@ export function MapPage({ s, nav }: { s: AppState; nav: Nav }) {
     if (position && map && (position.map === map.normalizedName || !position.map)) setFloor(layerOfPoint(floors, position))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [position?.at, map, floors]) // только при новом скриншоте, чтобы не сбивать выбранный вручную этаж
+  // квесты, для которых в брифинге отмечено «Нету» на нужный предмет, — не показываем на карте
+  const hiddenTasks = useMemo(() => (data && map ? questsBlockedByMissing(data, map, progress) : new Set<string>()), [data, map, progress])
   const quests = useMemo(
-    () => (data && map ? questsOnMap(data, map, progress) : []),
-    [data, map, progress]
+    () => (data && map ? questsOnMap(data, map, progress).filter((t) => !hiddenTasks.has(t.id)) : []),
+    [data, map, progress, hiddenTasks]
   )
   const task = quests.find((t) => t.id === taskId) ?? null
   const markers = useMemo(
-    () => (data && map ? buildMarkers(data, map, progress, { ...opts, faction, selectedTask: taskId }) : []),
-    [data, map, progress, opts, faction, taskId]
+    () => (data && map ? buildMarkers(data, map, progress, { ...opts, faction, selectedTask: taskId, hiddenTasks }) : []),
+    [data, map, progress, opts, faction, taskId, hiddenTasks]
   )
   // ключи (выделены — нужные для взятых квестов) и редкий лут
   const pois = useMemo(() => {
@@ -123,8 +125,7 @@ export function MapPage({ s, nav }: { s: AppState; nav: Nav }) {
     const out: MapPoi[] = []
     if (opts.keys) {
       const questKeys = new Map<string, string[]>()
-      for (const t of data.tasks) {
-        if (questState(t, progress) !== 'active') continue
+      for (const t of quests) {
         for (const k of t.neededKeys ?? []) {
           if (k.map && k.map !== map.normalizedName) continue
           for (const name of k.keys) questKeys.set(name, [...(questKeys.get(name) ?? []), t.name])
@@ -171,7 +172,7 @@ export function MapPage({ s, nav }: { s: AppState; nav: Nav }) {
       out.push({ point, kind: cats[0].poi, label: cats.map((c) => c.title).join(' · '), detail: `Может лежать: ${what.join(', ')}` })
     }
     return out
-  }, [data, map, progress, opts.keys, opts.loot, opts.injectors])
+  }, [data, map, quests, opts.keys, opts.loot, opts.injectors])
 
   // приближаем к точкам выбранного квеста
   const focus = useMemo(

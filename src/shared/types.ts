@@ -1,12 +1,21 @@
 // Типы, общие для main-процесса и интерфейса.
 
-export type GameMode = 'regular' | 'pve'
+// режимы данных tarkov.dev: обычный PvP, PvE и PvP-сезон (свой набор квестов и своя барахолка)
+export type GameMode = 'regular' | 'pve' | 'pvp-season'
 
 /** Персонаж: обычный PvP, сезонный PvP и PvE — у каждого свои квесты, убежище и уровень. */
 export type Profile = 'pvp' | 'season' | 'pve'
 export const PROFILE_LABEL: Record<Profile, string> = { pvp: 'PvP', season: 'PvP Сезон', pve: 'PvE' }
-/** Данные tarkov.dev есть для двух режимов; сезонный персонаж играет на обычных PvP-данных. */
-export const dataMode = (p: Profile): GameMode => (p === 'pve' ? 'pve' : 'regular')
+/** Какие данные tarkov.dev нужны персонажу. */
+export const dataMode = (p: Profile): GameMode => (p === 'pve' ? 'pve' : p === 'season' ? 'pvp-season' : 'regular')
+
+/**
+ * Номер квеста из логов, который не является обычным квестом: шаблоны ежедневных и еженедельных
+ * заданий созданы в 2021 году, а всё, что старше 2024, в данных tarkov.dev уже есть. Номер квеста —
+ * ObjectId: первые 8 символов — время создания.
+ */
+export const isRepeatableTemplate = (id: string) =>
+  /^[0-9a-f]{24}$/.test(id) && parseInt(id.slice(0, 8), 16) * 1000 < Date.UTC(2024, 0, 1)
 
 export interface Point3 {
   x: number
@@ -107,6 +116,7 @@ export interface TaskObjective {
   type: string
   description: string
   optional: boolean
+  count?: number // сколько нужно (принести, найти, убить), если больше одного
   maps: string[]
   points: MapPoint[]
   hints: string[] // что взять с собой и на что обратить внимание
@@ -198,6 +208,7 @@ export interface GameData {
   tasks: Task[]
   items: Item[]
   hideout: HideoutStation[]
+  collector?: { taskId: string; items: { id: string; count: number }[] } // предметы для «Коллекционера» (Каппа)
 }
 
 export type TaskStatus = 'active' | 'completed' | 'failed'
@@ -206,10 +217,15 @@ export interface Progress {
   playerLevel: number
   tasks: Record<string, TaskStatus>
   objectives: Record<string, boolean> // цели, отмеченные выполненными вручную
+  objectiveCounts?: Record<string, number> // сколько уже сделано у целей с количеством
   hideout: Record<string, number> // построенный уровень модуля убежища
   traders?: Record<string, number> // уровень лояльности торговца (по имени); не задан — 1
   fleaOpen?: boolean // в логах видно, что персонаж пользовался барахолкой — значит, она открыта
   storyChoices?: Record<string, string> // решения в сюжете: что сделано с кейсом, Керманом, Смотрителем
+  questTraders?: Record<string, string> // от какого торговца пришло событие квеста (id квеста -> id торговца)
+  ownedItems?: string[] // отмечено в плане рейда «У меня есть»
+  kappaFound?: string[] // предметы «Коллекционера», отмеченные найденными
+  lostItems?: string[] // отмечено «Нету»: предмета нет, а купить негде — такие квесты не показываются на картах
 }
 
 export const FLEA_LEVEL = 15 // с этого уровня открывается барахолка
@@ -287,7 +303,7 @@ export interface GoonsState {
 
 /** Состояние автообновления. */
 export interface UpdateState {
-  status: 'dev' | 'idle' | 'checking' | 'none' | 'downloading' | 'ready' | 'error'
+  status: 'dev' | 'local' | 'idle' | 'checking' | 'none' | 'downloading' | 'ready' | 'error'
   current: string // установленная версия
   version?: string // новая версия
   percent?: number
@@ -305,6 +321,7 @@ export interface Api {
   setTaskStatus(taskId: string, status: TaskStatus | null): Promise<Progress>
   setPlayerLevel(level: number): Promise<Progress>
   setObjectiveDone(objectiveId: string, done: boolean): Promise<Progress>
+  setObjectiveCount(objectiveId: string, count: number, total: number): Promise<Progress>
   setHideoutLevel(stationId: string, level: number): Promise<Progress>
   setTraderLevel(trader: string, level: number): Promise<Progress>
   getGuide(taskName: string, slug?: string): Promise<QuestGuide | null>
@@ -316,12 +333,16 @@ export interface Api {
   importFromLogs(): Promise<number>
   rebuildFromLogs(apply: boolean): Promise<RebuildPlan>
   setStoryChoice(key: string, value: string | null): Promise<Progress>
+  setItemMark(name: string, mark: 'owned' | 'lost' | null): Promise<Progress>
+  setKappaFound(itemId: string, found: boolean): Promise<Progress>
+  linkQuest(gameId: string, slug: string | null): Promise<void>
   getLive(): Promise<LiveState>
   setCurrentMap(map: string | null): Promise<void>
   checkPrice(): Promise<void>
   searchItems(query: string): Promise<Item[]>
   setOverlayMode(mode: OverlayMode): Promise<void>
   pickFolder(): Promise<string | null>
+  invokeExtra<T = unknown>(channel: string, ...args: unknown[]): Promise<T> // разделы своей сборки
   on(
     channel: 'data' | 'live' | 'progress' | 'price' | 'overlay-mode' | 'settings' | 'goons' | 'update',
     cb: (payload: any) => void

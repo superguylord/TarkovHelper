@@ -36,7 +36,11 @@ export function OverlayApp() {
             <PriceCard item={price.item} data={data} progress={s.progress} />
           ) : (
             <div className="empty">
-              Предмет не распознан. Наведите курсор на предмет и дождитесь подсказки с названием.
+              {price.candidates.length > 0 ? (
+                <>Не уверен, какой это предмет: {price.candidates.map((c) => c.name).join(' или ')}.</>
+              ) : (
+                'Предмет не распознан. Наведите курсор на предмет и дождитесь подсказки с названием.'
+              )}
               {price.text && <div className="muted small">Прочитано: «{price.text.replace(/\s+/g, ' ').slice(0, 90)}»</div>}
             </div>
           )}

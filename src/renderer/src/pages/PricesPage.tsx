@@ -36,8 +36,11 @@ export function PricesPage({ s }: { s: AppState }) {
           <>
             {price.item ? <PriceCard item={price.item} data={data} progress={s.progress} /> : <div className="empty">Предмет не распознан.</div>}
             <p className="muted small">Распознано: «{price.text.replace(/\s+/g, ' ').slice(0, 120)}»</p>
-            {price.candidates.length > 1 && (
+            {price.item && price.candidates.length > 1 && (
               <p className="muted small">Другие варианты: {price.candidates.slice(1).map((c) => c.name).join(', ')}</p>
+            )}
+            {!price.item && price.candidates.length > 0 && (
+              <p className="small">Возможно: {price.candidates.map((c) => c.name).join(' или ')} — найдите нужный поиском выше.</p>
             )}
           </>
         ) : (

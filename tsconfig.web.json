@@ -9,7 +9,7 @@
     "skipLibCheck": true,
     "noEmit": true,
     "types": ["vite/client"],
-    "paths": { "@shared/*": ["./src/shared/*"] }
+    "paths": { "@shared/*": ["./src/shared/*"], "@extras": ["./src/renderer/src/extrasStub.ts"] }
   },
   "include": ["src/renderer/src/**/*", "src/preload/index.d.ts", "src/shared/**/*"]
 }
