@@ -25,7 +25,7 @@ export interface MarkerOptions {
 const isKill = (o: TaskObjective) => o.type === 'shoot'
 
 // цели, которые делаются у торговца или в меню, а не в рейде: «передать», «продать», уровень и т.п.
-const OFF_RAID = new Set([
+export const OFF_RAID = new Set([
   'giveItem',
   'giveQuestItem',
   'sellItem',

@@ -46,7 +46,17 @@ export function QuestsPage({ s }: { s: AppState }) {
   if (!data) return <div className="empty">Квесты ещё не загружены. {live?.dataStatus}</div>
 
   const pageTask = pageTaskId ? data.tasks.find((t) => t.id === pageTaskId) : null
-  if (pageTask) return <QuestPage task={pageTask} progress={progress} onBack={() => setPageTaskId(null)} />
+  if (pageTask) {
+    return (
+      <QuestPage
+        task={pageTask}
+        progress={progress}
+        data={data}
+        style={s.settings?.mapStyle ?? 'scheme'}
+        onBack={() => setPageTaskId(null)}
+      />
+    )
+  }
 
   const counts = data.tasks.reduce<Record<QuestState, number>>(
     (acc, t) => ((acc[questState(t, progress)]++, acc)),
@@ -204,7 +214,7 @@ export function QuestsPage({ s }: { s: AppState }) {
                   </p>
                 )}
                 <button className="btn btn-brass qd-open" onClick={() => setPageTaskId(t.id)}>
-                  Как выполнить (гайд со скриншотами)
+                  Как выполнить (гайд с картой)
                 </button>
               </div>
             )}

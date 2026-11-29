@@ -687,6 +687,15 @@ function registerIpc(): void {
     return byProfile[profile].size
   })
   // «У меня есть» / «Нету» из плана рейда: у предмета одна отметка из двух
+  ipcMain.handle('progress:note', (_e, id: string, text: string) => {
+    const notes = { ...progress.questNotes }
+    if (text.trim()) notes[id] = text
+    else delete notes[id]
+    progress.questNotes = notes
+    saveProgress()
+    send('progress', progress)
+    return progress
+  })
   ipcMain.handle('progress:kappa', (_e, id: string, found: boolean) => {
     const set = new Set(progress.kappaFound ?? [])
     if (found) set.add(id)

@@ -765,3 +765,34 @@ input:focus, select:focus { border-color: var(--brass); }
 .kappa-check {
   position: absolute; top: 4px; right: 6px; color: var(--green); font-weight: 700; font-size: 15px;
 }
+
+/* ---------- свой гайд к квесту ---------- */
+.qg-links { margin-left: auto; display: flex; align-items: center; gap: 14px; font-size: 13px; }
+.qg-links a { color: var(--brass-strong); text-decoration: none; }
+.qg-links a:hover { text-decoration: underline; }
+.qg-head { margin: 8px 0 12px; color: var(--text-muted); line-height: 1.5; }
+.qg-map { margin: 6px 0 14px; }
+.qg-map-tabs { margin-bottom: 8px; }
+.qg-map-view { position: relative; height: 340px; border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; }
+.qg-map-view > * { height: 100%; }
+.qg-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.qg-step { padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.qg-step.clickable { cursor: pointer; }
+.qg-step.clickable:hover { border-color: var(--line-strong); }
+.qg-step.active { border-color: var(--brass); background: var(--panel-2); }
+.qg-step.done { opacity: 0.55; }
+.qg-step-title { display: flex; gap: 10px; align-items: baseline; font-weight: 600; font-size: 13.5px; }
+.qg-n {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+  border-radius: 50%; background: var(--panel-3); color: var(--brass-strong); font-size: 12px;
+}
+.qg-where { margin: 6px 0 0 32px; color: var(--text); }
+.qg-where b { color: var(--text-muted); font-weight: 600; }
+.qg-tips { margin: 4px 0 0 32px; padding: 0; list-style: none; color: var(--brass-strong); }
+.qg-tips li::before { content: '› '; color: var(--brass); }
+.qg-notes { margin-top: 18px; }
+.qg-notes textarea {
+  width: 100%; min-height: 110px; padding: 10px 12px; resize: vertical; font: inherit; font-size: 13px; color: var(--text);
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm);
+}
+.qg-notes textarea:focus { outline: none; border-color: var(--brass); }

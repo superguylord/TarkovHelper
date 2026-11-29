@@ -139,6 +139,7 @@ interface Props {
   markers: MapMarker[]
   position: PlayerPosition | null
   focus?: Point3[] | null // показать эти точки целиком (например, выбранный квест)
+  focusZoom?: number // насколько шагов ближе общего вида можно приблизиться к точкам (мини-карта — не вплотную)
   style: MapStyle
   layer: string | null // активный этаж; null — основной уровень
   labels?: MapLabel[] // подписи районов поверх карты
@@ -160,7 +161,7 @@ export function loadSvg(path: string): Promise<string> {
   return p
 }
 
-export function MapView({ map, markers, position, focus, style, layer, labels, spawns, pois, onMarkerClick }: Props) {
+export function MapView({ map, markers, position, focus, focusZoom, style, layer, labels, spawns, pois, onMarkerClick }: Props) {
   const el = useRef<HTMLDivElement>(null)
   const lmap = useRef<L.Map | null>(null)
   const markerLayer = useRef<L.LayerGroup | null>(null)
@@ -432,10 +433,11 @@ export function MapView({ map, markers, position, focus, style, layer, labels, s
     // сразу после открытия раздела контейнер карты ещё не получил размер — ждём кадр
     const t = setTimeout(() => {
       m.invalidateSize()
-      m.flyToBounds(b.pad(0.15), { maxZoom: (map.maxZoom ?? 6) - 1, duration: 0.6 })
+      const maxZoom = Math.min((map.maxZoom ?? 6) - 1, focusZoom != null ? fitZoom.current + focusZoom : Infinity)
+      m.flyToBounds(b.pad(0.15), { maxZoom, duration: 0.6 })
     }, 80)
     return () => clearTimeout(t)
-  }, [focus, map])
+  }, [focus, map, focusZoom])
 
   // позиция игрока: стрелка, повёрнутая по направлению взгляда
   useEffect(() => {

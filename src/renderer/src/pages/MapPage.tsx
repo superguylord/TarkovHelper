@@ -211,6 +211,8 @@ export function MapPage({ s, nav }: { s: AppState; nav: Nav }) {
       <QuestPage
         task={pageTask}
         progress={progress}
+        data={data}
+        style={style}
         map={map.normalizedName}
         onBack={() => setPageTaskId(null)}
         onShowOnMap={() => {

@@ -236,6 +236,7 @@ export interface Progress {
   questTraders?: Record<string, string> // от какого торговца пришло событие квеста (id квеста -> id торговца)
   ownedItems?: string[] // отмечено в плане рейда «У меня есть»
   kappaFound?: string[] // предметы «Коллекционера», отмеченные найденными
+  questNotes?: Record<string, string> // свои заметки к квестам (id квеста -> текст)
   lostItems?: string[] // отмечено «Нету»: предмета нет, а купить негде — такие квесты не показываются на картах
 }
 
@@ -346,6 +347,7 @@ export interface Api {
   setStoryChoice(key: string, value: string | null): Promise<Progress>
   setItemMark(name: string, mark: 'owned' | 'lost' | null): Promise<Progress>
   setKappaFound(itemId: string, found: boolean): Promise<Progress>
+  setQuestNote(taskId: string, text: string): Promise<Progress>
   linkQuest(gameId: string, slug: string | null): Promise<void>
   getLive(): Promise<LiveState>
   setCurrentMap(map: string | null): Promise<void>
