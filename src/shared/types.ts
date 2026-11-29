@@ -72,7 +72,7 @@ export interface MapBoss {
   zones: string[] // где появляется (если в данных есть названия мест)
 }
 
-/** Глава сюжета с tarkov.help: связи «что открывает что» дают ветки и концовки. */
+/** Глава сюжета (свои данные): связи «что открывает что» дают ветки и концовки. */
 export interface StoryNode {
   slug: string
   name: string
@@ -153,8 +153,9 @@ export interface Task {
   requires: { taskId: string; status: string[] }[]
   neededKeys: { map: string | null; keys: string[] }[] // ключи, которые понадобятся, по картам
   objectives: TaskObjective[]
-  season?: string // сезонный квест (например, KORD BREACH) — данные с tarkov.help, статус вручную
-  guideSlug?: string // адрес гайда на tarkov.help, если известен заранее
+  season?: string // сезонный квест (например, KORD BREACH) — из своих данных, статус по логам
+  source?: 'wiki' // квест из своих данных (по фактам EFT Wiki) — в данных tarkov.dev его ещё нет
+  tips?: string[] // свои подсказки к квесту (факты EFT Wiki своими словами)
 }
 
 export interface Item {
@@ -219,6 +220,7 @@ export interface GameData {
   tasks: Task[]
   items: Item[]
   hideout: HideoutStation[]
+  goonReports?: GoonReport[] // последние доклады о Кочевниках из данных карт tarkov.dev
   collector?: { taskId: string; items: { id: string; count: number }[] } // предметы для «Коллекционера» (Каппа)
 }
 
@@ -233,7 +235,6 @@ export interface Progress {
   traders?: Record<string, number> // уровень лояльности торговца (по имени); не задан — 1
   fleaOpen?: boolean // в логах видно, что персонаж пользовался барахолкой — значит, она открыта
   storyChoices?: Record<string, string> // решения в сюжете: что сделано с кейсом, Керманом, Смотрителем
-  questTraders?: Record<string, string> // от какого торговца пришло событие квеста (id квеста -> id торговца)
   ownedItems?: string[] // отмечено в плане рейда «У меня есть»
   kappaFound?: string[] // предметы «Коллекционера», отмеченные найденными
   questNotes?: Record<string, string> // свои заметки к квестам (id квеста -> текст)
@@ -292,13 +293,7 @@ export interface LiveState {
   hotkeyProblems: string[] // клавиши, которые не удалось занять (заняты другой программой или записаны неверно)
 }
 
-/** Гайд по квесту с tarkov.help: HTML страницы прохождения (текст и скриншоты мест). */
-export interface QuestGuide {
-  url: string
-  html: string
-}
-
-/** Доклад о Кочевниках (Отступники: Big Pipe, Birdeye, Knight) с tarkov.help. */
+/** Доклад о Кочевниках (Отступники: Big Pipe, Birdeye, Knight) из tarkov.dev. */
 export interface GoonReport {
   map: string | null // normalizedName карты в приложении
   mapName: string
@@ -336,7 +331,6 @@ export interface Api {
   setObjectiveCount(objectiveId: string, count: number, total: number): Promise<Progress>
   setHideoutLevel(stationId: string, level: number): Promise<Progress>
   setTraderLevel(trader: string, level: number): Promise<Progress>
-  getGuide(taskName: string, slug?: string): Promise<QuestGuide | null>
   getStory(): Promise<StoryNode[]>
   getGoons(): Promise<GoonsState>
   getUpdate(): Promise<UpdateState>
@@ -348,7 +342,6 @@ export interface Api {
   setItemMark(name: string, mark: 'owned' | 'lost' | null): Promise<Progress>
   setKappaFound(itemId: string, found: boolean): Promise<Progress>
   setQuestNote(taskId: string, text: string): Promise<Progress>
-  linkQuest(gameId: string, slug: string | null): Promise<void>
   getLive(): Promise<LiveState>
   setCurrentMap(map: string | null): Promise<void>
   checkPrice(): Promise<void>

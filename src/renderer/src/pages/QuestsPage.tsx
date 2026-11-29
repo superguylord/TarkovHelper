@@ -67,9 +67,8 @@ export function QuestsPage({ s }: { s: AppState }) {
   const mapName = (n: string | null) => data.maps.find((m) => m.normalizedName === n)?.name ?? 'Любая'
 
   // пересборка квестов персонажа: сначала показываем, что изменится, потом применяем
-  // квесты, которых нет в данных tarkov.dev (новые или событийные): торговец из логов и хвост номера
-  const traderOf = (id: string) => data.traders.find((t) => t.id === progress.questTraders?.[id])?.name ?? ''
-  const unknownName = (id: string) => `квест ${traderOf(id) || 'не из данных'} (…${id.slice(-6)})`
+  // квесты, которых нет ни в данных tarkov.dev, ни в своих данных (событийные и т.п.): хвост номера
+  const unknownName = (id: string) => `квест не из данных (…${id.slice(-6)})`
   const taskName = (id: string) => data.tasks.find((t) => t.id === id)?.name ?? unknownName(id)
   const previewRebuild = async () => {
     setImportMsg('')
@@ -205,14 +204,6 @@ export function QuestsPage({ s }: { s: AppState }) {
             {open === t.id && (
               <div className="quest-body">
                 <QuestDetails task={t} progress={progress} />
-                {t.season && !t.id.startsWith('kord:') && (
-                  <p className="muted small">
-                    Связан с квестом из игры (…{t.id.slice(-6)}): статус идёт из логов.{' '}
-                    <button className="btn" onClick={() => window.api.linkQuest(t.id, null)}>
-                      Отвязать
-                    </button>
-                  </p>
-                )}
                 <button className="btn btn-brass qd-open" onClick={() => setPageTaskId(t.id)}>
                   Как выполнить (гайд с картой)
                 </button>

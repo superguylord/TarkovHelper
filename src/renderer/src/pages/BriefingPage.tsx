@@ -51,7 +51,8 @@ function GoonsCard({ goons }: { goons: GoonsState | null }) {
         <>
           <div className="stat-big">{last.mapName.toUpperCase()}</div>
           <div className="stat-sub">
-            Доклад {timeAgo(last.at)} · {last.reporter}
+            Доклад {timeAgo(last.at)}
+            {last.reporter ? ` · ${last.reporter}` : ''}
           </div>
           {recent.length > 1 && (
             <div className="goons-history">
@@ -67,7 +68,7 @@ function GoonsCard({ goons }: { goons: GoonsState | null }) {
         <div className="stat-big">НЕТ ДАННЫХ</div>
       )}
       <div className="stat-foot">
-        {goons?.error ? `Не обновилось: ${goons.error}` : 'tarkov.help · обновляется каждые 2 минуты'}
+        {goons?.error ? `Не обновилось: ${goons.error}` : 'tarkov.dev · обновляется каждые 5 минут'}
       </div>
     </div>
   )
@@ -96,14 +97,14 @@ export function BriefingPage({ s, nav }: { s: AppState; nav: Nav }) {
   const profileName = PROFILE_LABEL[live?.profile ?? 'pvp']
   const today = new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })
 
-  // Кочевники: по свежему докладу с tarkov.help — 100%, если их видели на этой карте, и 0%, если на другой
+  // Кочевники: по свежему докладу tarkov.dev — 100%, если их видели на этой карте, и 0%, если на другой
   const seen = goons?.last && Date.now() - goons.last.at < GOONS_REPORT_MS ? goons.last : null
   const bosses = (map.bosses ?? []).map((b) => {
     const where = b.zones.length ? `Где: ${b.zones.join(', ')}` : undefined
     if (b.name !== GOONS || !seen?.map) return { ...b, note: where }
     return seen.map === map.normalizedName
-      ? { ...b, chance: 1, note: `Замечены здесь ${timeAgo(seen.at)} (tarkov.help)${where ? '. ' + where : ''}` }
-      : { ...b, chance: 0, note: `Сейчас на другой локации: ${seen.mapName}, доклад ${timeAgo(seen.at)} (tarkov.help)` }
+      ? { ...b, chance: 1, note: `Замечены здесь ${timeAgo(seen.at)} (tarkov.dev)${where ? '. ' + where : ''}` }
+      : { ...b, chance: 0, note: `Сейчас на другой локации: ${seen.mapName}, доклад ${timeAgo(seen.at)} (tarkov.dev)` }
   })
 
   const plan = (p = progress) => buildPlan(data, map, p)

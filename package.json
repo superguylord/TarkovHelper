@@ -29,6 +29,10 @@
       {
         "from": "resources/ocr",
         "to": "ocr"
+      },
+      {
+        "from": "resources/data",
+        "to": "data"
       }
     ],
     "win": {

@@ -796,3 +796,12 @@ input:focus, select:focus { border-color: var(--brass); }
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm);
 }
 .qg-notes textarea:focus { outline: none; border-color: var(--brass); }
+
+.qg-tipsbox {
+  margin: 4px 0 14px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line);
+  border-left: 3px solid var(--brass); border-radius: var(--radius-sm);
+}
+.qg-tipsbox-title { font-weight: 600; font-size: 13px; margin-bottom: 4px; color: var(--brass-strong); }
+.qg-tipsbox ul { margin: 0 0 6px; padding-left: 18px; font-size: 13.5px; line-height: 1.5; }
+.qg-tipsbox li { margin: 2px 0; }
+.qg-source { margin-top: 10px; }

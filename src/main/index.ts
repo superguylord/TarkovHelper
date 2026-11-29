@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, globalShortcut, ipcMain, screen, shell } fr
 import { existsSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import type { GameData, GameMode, GoonsState, LiveState, OverlayMode, Profile, Progress, Settings, TaskStatus, RebuildPlan } from '@shared/types'
-import { FLEA_LEVEL, dataMode, isRepeatableTemplate } from '@shared/types'
+import { FLEA_LEVEL, dataMode } from '@shared/types'
 import { extrasBuild, initExtras } from '@extras'
 import { readJson, writeJson } from './store'
 import { detectGamePath } from './gamePath'
@@ -11,9 +11,8 @@ import { LogWatcher } from './logWatcher'
 import { ScreenshotWatcher } from './screenshotWatcher'
 import { scanPrice } from './priceScanner'
 import { searchItems } from './priceMatch'
-import { getGuide, getLoyaltyGroups, getStory, questKey, type LoyaltyGroup } from './tarkovHelp'
-import { getSeasonQuests, toSeasonTask, type SeasonQuest } from './seasonQuests'
-import { fetchGoons } from './goons'
+import { applyTips, applyWikiRequirements, extraTasks, storyNodes } from './ownData'
+import { fetchGoons, toState } from './goons'
 import { initUpdater } from './updater'
 
 // ---------- состояние ----------
@@ -77,26 +76,17 @@ function applyProfile(): void {
 }
 
 /** Статус квеста для персонажа, который сейчас не открыт: правим его файл напрямую. */
-function setTaskFor(p: Profile, id: string, status: TaskStatus, trader = ''): void {
-  // торговец квеста нужен для квестов, которых нет в данных: по нему предлагаем, какой это квест
-  const withTrader = (pr: Progress): boolean => {
-    if (!trader || isRepeatableTemplate(id) || pr.questTraders?.[id] === trader) return false
-    pr.questTraders = { ...pr.questTraders, [id]: trader }
-    return true
-  }
+function setTaskFor(p: Profile, id: string, status: TaskStatus): void {
   if (p === profile) {
-    const traderChanged = withTrader(progress)
-    if (progress.tasks[id] !== status) setTask(id, status)
-    else if (traderChanged) saveProgress()
-    if (p === 'season' && autoLinkSeason()) {
-      send('data', publicData())
-      syncFromQuests()
-    }
+    if (progress.tasks[id] === status) return
+    const known = !!publicData()?.tasks.some((t) => t.id === id)
+    setTask(id, status)
+    // квест, которого не было в данных (новый, из своих данных), — окна должны получить его
+    if (!known) send('data', publicData())
     return
   }
   const other = loadProgress(p)
-  const traderChanged = withTrader(other)
-  if (other.tasks[id] === status && !traderChanged) return
+  if (other.tasks[id] === status) return
   other.tasks[id] = status
   writeJson(progressFile(p), other)
 }
@@ -116,8 +106,8 @@ async function loadData(force = false): Promise<void> {
   if (!data || data.gameMode !== mode) {
     data = loadCached(mode) ?? (mode === 'pvp-season' ? loadCached('regular') : null)
     if (data) {
-      applyLoyalty()
-      autoLinkSeason()
+      applyWikiRequirements(data)
+      applyTips(data)
       send('data', publicData())
       resolveMap()
       syncFromQuests()
@@ -131,8 +121,8 @@ async function loadData(force = false): Promise<void> {
   try {
     const r = await fetchGameData(mode, data)
     data = r.data
-    applyLoyalty()
-    autoLinkSeason()
+    applyWikiRequirements(data)
+    applyTips(data)
     if (r.complete) {
       live.dataStatus = `Данные обновлены ${new Date(data.fetchedAt).toLocaleTimeString('ru-RU')}`
     } else {
@@ -154,100 +144,16 @@ async function loadData(force = false): Promise<void> {
   }
 }
 
-// ---------- уровни лояльности квестов ----------
-
-// группы квестов по уровню лояльности с tarkov.help (для PvP-данных: так помечены на сайте)
-let loyaltyGroups: LoyaltyGroup[] = []
-
-/** Дописывает квестам требование лояльности из групп tarkov.help (если в данных tarkov.dev его нет или оно ниже). */
-function applyLoyalty(): void {
-  if (!data || data.gameMode === 'pve' || !loyaltyGroups.length) return
-  const need = new Map<string, { trader: string; level: number }>()
-  for (const g of loyaltyGroups) {
-    if (g.level < 2) continue // первый уровень есть у всех с самого начала
-    for (const q of g.quests) if ((need.get(q)?.level ?? 0) < g.level) need.set(q, { trader: g.trader, level: g.level })
-  }
-  for (const t of data.tasks) {
-    const r = need.get(questKey(t.name))
-    if (!r) continue
-    const own = t.traderLevels?.find((x) => x.trader === r.trader)
-    if (own) own.level = Math.max(own.level, r.level)
-    else t.traderLevels = [...(t.traderLevels ?? []), { ...r }]
-  }
-}
-
-async function refreshLoyalty(): Promise<void> {
-  try {
-    loyaltyGroups = await getLoyaltyGroups()
-    applyLoyalty()
-    send('data', publicData())
-    syncFromQuests()
-  } catch (e) {
-    console.warn('Уровни лояльности квестов не загрузились:', e)
-  }
-}
-
-// ---------- сезонные квесты ----------
-
-// квесты сезона (KORD BREACH) с tarkov.help: показываются только сезонному персонажу
-let seasonQuests: SeasonQuest[] = []
-async function refreshSeasonQuests(): Promise<void> {
-  try {
-    seasonQuests = await getSeasonQuests()
-    autoLinkSeason()
-    if (profile === 'season') {
-      send('data', publicData())
-      syncFromQuests()
-    }
-  } catch (e) {
-    console.warn('Сезонные квесты не загрузились:', e)
-  }
-}
-
-/** Данные для окон: сезонному персонажу к обычным квестам добавляются сезонные. */
-function publicData(): GameData | null {
-  if (!data || profile !== 'season' || !seasonQuests.length) return data
-  const d = data
-  const linked = new Map(Object.entries(questLinks).map(([gameId, slug]) => [slug, gameId]))
-  const idOf = (slug: string) => linked.get(slug) ?? `kord:${slug}`
-  return { ...d, tasks: [...d.tasks, ...seasonQuests.map((q) => toSeasonTask(q, d, idOf))] }
-}
-
-// ---------- связь сезонных квестов с номерами из игры ----------
-
-// У сезонных квестов с tarkov.help нет игровых номеров, поэтому по логам их не узнать.
-// Связь «номер из логов -> квест» хранится здесь (одна на все персонажи: номера квестов в игре общие).
-const LINKS_FILE = 'quest-links.json'
-let questLinks: Record<string, string> = readJson<Record<string, string>>(LINKS_FILE, {})
-
-function setQuestLink(gameId: string, slug: string | null): void {
-  const next = { ...questLinks }
-  // один квест — один номер: старую связь этого квеста снимаем
-  for (const [g, s] of Object.entries(next)) if (s === slug || g === gameId) delete next[g]
-  if (slug) next[gameId] = slug
-  questLinks = next
-  writeJson(LINKS_FILE, questLinks)
-}
+// ---------- квесты из своих данных ----------
 
 /**
- * Связывает сам то, что однозначно: если у торговца ровно один ещё не связанный сезонный квест,
- * а в логах сезонного персонажа есть незнакомый квест этого торговца — это он.
- * Возвращает true, если появилась новая связь.
+ * Данные для окон: к квестам tarkov.dev добавляются квесты из своих данных, которых там ещё нет —
+ * сезонные (для сезонного персонажа) и новые, о которых персонаж знает из логов.
  */
-function autoLinkSeason(): boolean {
-  if (!data || profile !== 'season' || !seasonQuests.length) return false
-  const known = new Set(data.tasks.map((t) => t.id))
-  const linkedSlugs = new Set(Object.values(questLinks))
-  let changed = false
-  for (const [id, trader] of Object.entries(progress.questTraders ?? {})) {
-    if (known.has(id) || questLinks[id] || isRepeatableTemplate(id) || !progress.tasks[id]) continue
-    const candidates = seasonQuests.filter((q) => q.traderId === trader && !linkedSlugs.has(q.slug))
-    if (candidates.length !== 1) continue
-    setQuestLink(id, candidates[0].slug)
-    linkedSlugs.add(candidates[0].slug)
-    changed = true
-  }
-  return changed
+function publicData(): GameData | null {
+  if (!data) return data
+  const extra = extraTasks(data, { season: profile === 'season', known: new Set(Object.keys(progress.tasks)) })
+  return extra.length ? { ...data, tasks: [...data.tasks, ...extra] } : data
 }
 
 // ---------- обновления ----------
@@ -260,7 +166,7 @@ let goons: GoonsState = { last: null, history: [], fetchedAt: 0, error: null }
 
 const normName = (s: string) => s.toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]/g, '')
 
-/** Карта из доклада tarkov.help -> карта приложения (по ключу или русскому названию). */
+/** Карта из доклада о Кочевниках -> карта приложения (по ключу или русскому названию). */
 function resolveGoonMap(key: string, name: string): string | null {
   const maps = data?.maps ?? []
   const k = normName(key)
@@ -273,9 +179,11 @@ function resolveGoonMap(key: string, name: string): string | null {
 
 async function refreshGoons(): Promise<void> {
   try {
-    goons = await fetchGoons(resolveGoonMap)
+    goons = await fetchGoons(data?.gameMode === 'pve' ? 'pve' : 'regular', resolveGoonMap)
   } catch (e) {
-    goons = { ...goons, error: String((e as Error).message ?? e) }
+    // API недоступен — последний доклад из данных карт (обновляются раз в час)
+    const fallback = (data?.goonReports ?? []).map((r) => ({ ...r, map: r.map ?? resolveGoonMap('', r.mapName) }))
+    goons = fallback.length ? { ...toState(fallback), fetchedAt: data!.fetchedAt } : { ...goons, error: String((e as Error).message ?? e) }
   }
   send('goons', goons)
 }
@@ -363,8 +271,7 @@ function markSeen(ts: string): void {
 
 /** Применяет события из логов после seenUntil ко всем персонажам. Возвращает, сколько квестов затронуто. */
 function catchUpLogs(): number {
-  const { byProfile, lastTs, traders } = logs.importAll(seenUntil)
-  rememberTraders(traders)
+  const { byProfile, lastTs } = logs.importAll(seenUntil)
   if (!seenUntil) {
     // первый запуск с этой функцией: прошлое не трогаем (для него есть «Пересобрать из логов»),
     // только запоминаем, докуда логи уже есть
@@ -374,7 +281,7 @@ function catchUpLogs(): number {
   let n = 0
   for (const p of Object.keys(byProfile) as Profile[]) {
     for (const [id, st] of byProfile[p]) {
-      setTaskFor(p, id, st, traders.get(id))
+      setTaskFor(p, id, st)
       n++
     }
   }
@@ -382,25 +289,15 @@ function catchUpLogs(): number {
   return n
 }
 
-/**
- * Торговцы квестов по всем сохранённым логам — и для событий, учтённых раньше. Нужны для квестов,
- * которых нет в данных: по торговцу видно, что это за квест, и с ним связывается сезонный квест.
- */
-function rememberTraders(traders: Map<string, string>): void {
-  for (const p of ['pvp', 'season', 'pve'] as Profile[]) {
-    const pr = p === profile ? progress : loadProgress(p)
-    let changed = false
-    for (const id of Object.keys(pr.tasks)) {
-      const trader = traders.get(id)
-      if (!trader || isRepeatableTemplate(id) || pr.questTraders?.[id] === trader) continue
-      pr.questTraders = { ...pr.questTraders, [id]: trader }
-      changed = true
+/** Файлы прежних версий, которые больше не нужны: кэш tarkov.help и связи сезонных квестов. */
+function removeOldCaches(): void {
+  const dir = app.getPath('userData')
+  for (const f of ['tarkovhelp-guides.json', 'tarkovhelp-index.json', 'tarkovhelp-season.json', 'tarkovhelp-story.json', 'tarkovhelp-loyalty.json', 'quest-links.json', 'guides.json']) {
+    try {
+      if (existsSync(join(dir, f))) unlinkSync(join(dir, f))
+    } catch {
+      /* не удалось — не страшно */
     }
-    if (!changed) continue
-    if (p === profile) {
-      saveProgress()
-      send('progress', progress)
-    } else writeJson(progressFile(p), pr)
   }
 }
 
@@ -473,10 +370,10 @@ const logs = new LogWatcher(() => settings.gamePath, {
     live.detectedMode = p
     applyProfile()
   },
-  onTask(id, status, p, ts, trader) {
+  onTask(id, status, p, ts) {
     // при запуске приложение читает текущую сессию с начала — уже учтённое пропускаем
     if (ts && ts <= seenUntil) return
-    setTaskFor(p, id, status, trader)
+    setTaskFor(p, id, status)
     markSeen(ts)
   },
   onFlea(p) {
@@ -659,22 +556,7 @@ function registerIpc(): void {
     send('progress', progress)
     return progress
   })
-  ipcMain.handle('story:get', async () => {
-    try {
-      return await getStory()
-    } catch (e) {
-      console.warn('Сюжет не загрузился:', e)
-      return []
-    }
-  })
-  ipcMain.handle('guide:get', async (_e, name: string, slug?: string) => {
-    try {
-      return await getGuide(name, slug)
-    } catch (e) {
-      console.warn('Гайд не загрузился:', e)
-      return null
-    }
-  })
+  ipcMain.handle('story:get', () => storyNodes())
   ipcMain.handle('progress:import', () => {
     // у каждого персонажа свои квесты: в текущего — в память, остальным — в их файлы
     const { byProfile, lastTs } = logs.importAll()
@@ -715,11 +597,6 @@ function registerIpc(): void {
     saveProgress()
     send('progress', progress)
     return progress
-  })
-  ipcMain.handle('quests:link', (_e, gameId: string, slug: string | null) => {
-    setQuestLink(gameId, slug)
-    send('data', publicData())
-    syncFromQuests()
   })
   ipcMain.handle('progress:story-choice', (_e, key: string, value: string | null) => {
     const choices = { ...progress.storyChoices }
@@ -785,6 +662,7 @@ app.whenReady().then(() => {
   // первое разделение: квесты сезона и PvE восстанавливаем из логов игры, PvP получает прежний общий прогресс
   const firstSplit = !existsSync(join(app.getPath('userData'), progressFile('pvp')))
   migrateKappaMarks()
+  removeOldCaches()
   progress = loadProgress(profile)
   live.profile = profile
   if (firstSplit) {
@@ -828,10 +706,7 @@ app.whenReady().then(() => {
   setInterval(() => loadData(), 15 * 60 * 1000) // цены меняются — освежаем раз в час (см. stale)
   // карты в докладах сопоставляются с данными игры — поэтому первый запрос после загрузки данных
   loadData().finally(refreshGoons)
-  setInterval(refreshGoons, 2 * 60 * 1000) // доклады о Кочевниках приходят часто — проверяем каждые 2 минуты
-  refreshSeasonQuests()
-  refreshLoyalty()
-  setInterval(refreshSeasonQuests, 6 * 3600_000) // статья сезона дополняется — раз в сутки обновляем (кэш на сутки)
+  setInterval(refreshGoons, 5 * 60 * 1000) // доклады о Кочевниках — раз в 5 минут
 })
 
 app.on('second-instance', () => {

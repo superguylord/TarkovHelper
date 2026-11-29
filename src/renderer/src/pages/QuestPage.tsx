@@ -70,10 +70,7 @@ export function QuestPage({ task, progress, data, style, map, onBack, onShowOnMa
         )}
         <span className="qg-links">
           <a href={task.wikiLink || `https://escapefromtarkov.fandom.com/ru/wiki/Special:Search?query=${encodeURIComponent(task.name)}`} target="_blank" rel="noreferrer">
-            Вики ↗
-          </a>
-          <a href={`https://www.google.com/search?q=${encodeURIComponent(`site:tarkov.help ${task.name}`)}`} target="_blank" rel="noreferrer">
-            Найти на tarkov.help ↗
+            Открыть в вики ↗
           </a>
         </span>
       </div>
@@ -87,6 +84,18 @@ export function QuestPage({ task, progress, data, style, map, onBack, onShowOnMa
             <div className="qg-head small">
               {guide.requires.length > 0 && <div>Открывается: {guide.requires.join(', ')}.</div>}
               {guide.keys.length > 0 && <div>Ключи: {guide.keys.join(', ')}.</div>}
+            </div>
+          )}
+
+          {task.tips && task.tips.length > 0 && (
+            <div className="qg-tipsbox">
+              <div className="qg-tipsbox-title">Подсказки</div>
+              <ul>
+                {task.tips.map((t, i) => (
+                  <li key={i}>{t}</li>
+                ))}
+              </ul>
+              <div className="muted small">Факты EFT Wiki (CC BY-NC-SA), пересказ своими словами.</div>
             </div>
           )}
 
@@ -146,6 +155,15 @@ export function QuestPage({ task, progress, data, style, map, onBack, onShowOnMa
           </ol>
 
           <Notes taskId={task.id} text={progress.questNotes?.[task.id] ?? ''} />
+          {task.source === 'wiki' && (
+            <p className="muted small qg-source">
+              Квеста ещё нет в данных tarkov.dev — цели и связи по фактам{' '}
+              <a href={task.wikiLink} target="_blank" rel="noreferrer">
+                EFT Wiki
+              </a>{' '}
+              (CC BY-NC-SA).
+            </p>
+          )}
         </section>
       </div>
     </div>

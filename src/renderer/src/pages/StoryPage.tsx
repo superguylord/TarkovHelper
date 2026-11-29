@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { StoryNode } from '@shared/types'
 import type { AppState } from '../useAppState'
-import { GuideView } from '../components/GuideView'
 import { DECISIONS, ENDINGS, endingStatus, type EndingStatus } from '../storyEndings'
 
 const doneKey = (slug: string) => `story:${slug}`
@@ -30,10 +29,10 @@ function pathTo(slug: string | null, byslug: Map<string, StoryNode>): Set<string
 const STATE_LABEL: Record<EndingStatus['state'], string> = { 'on-path': 'по пути', open: 'открыта', closed: 'закрыта' }
 
 /**
- * Сюжет: главы и развилки с tarkov.help. Два способа идти по сюжету:
+ * Сюжет: главы и развилки (свои данные; цели глав — по фактам EFT Wiki). Два способа идти по сюжету:
  *  — выбрать концовку заранее: подсвечивается путь, видно, что выбрать на развилках и что подготовить;
  *  — решать по ходу: отмечаете решения, которые уже приняли в игре, и видно, какие концовки ещё открыты.
- * Клик по главе открывает её гайд.
+ * Клик по главе открывает её цели и ссылку на статью вики.
  */
 export function StoryPage({ s }: { s: AppState }) {
   const [nodes, setNodes] = useState<StoryNode[] | null>(null)
@@ -60,8 +59,8 @@ export function StoryPage({ s }: { s: AppState }) {
   const chosen = endings.find((e) => e.slug === ending) ?? null
   const path = useMemo(() => pathTo(chosen?.slug ?? null, byslug), [chosen, byslug])
 
-  if (!nodes) return <div className="empty">Загружаю сюжет с tarkov.help…</div>
-  if (!nodes.length) return <div className="empty">Сюжет не загрузился — проверьте интернет и откройте раздел ещё раз.</div>
+  if (!nodes) return <div className="empty">Загружаю сюжет…</div>
+  if (!nodes.length) return <div className="empty">Данных о сюжете нет.</div>
 
   const choices = s.progress.storyChoices ?? {}
   const status = (slug: string) => endingStatus(slug, choices)
@@ -128,7 +127,7 @@ export function StoryPage({ s }: { s: AppState }) {
         </button>
         <div className="eyebrow">Главы</div>
         {roots.map((r) => renderNode(r, 0))}
-        {/* главы без связей с остальными (если сайт их так отдал) */}
+        {/* главы без связей с остальными */}
         {nodes.filter((n) => !seen.has(n.slug)).map((n) => renderNode(n, 0))}
       </aside>
 
@@ -143,8 +142,26 @@ export function StoryPage({ s }: { s: AppState }) {
                 ))}
               </ul>
             )}
-            <div className="eyebrow">Как пройти · tarkov.help</div>
-            <GuideView key={current.slug} taskName={current.name} slug={current.slug} />
+            {ENDINGS[current.slug] && (
+              <>
+                <div className="eyebrow">Что нужно для концовки</div>
+                <ul className="story-goals">
+                  {ENDINGS[current.slug].needs.map((n) => (
+                    <li key={n.key}>{n.text}</li>
+                  ))}
+                  {ENDINGS[current.slug].prep.map((p, i) => (
+                    <li key={i}>{p}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {!current.goals.length && !ENDINGS[current.slug] && <p className="muted">Целей главы в данных нет — подробности в статье вики.</p>}
+            <p className="small">
+              <a href={current.url} target="_blank" rel="noreferrer">
+                Открыть главу в вики ↗
+              </a>
+            </p>
+            <p className="muted small">Цели глав — по фактам EFT Wiki (CC BY-NC-SA).</p>
           </>
         ) : (
           <div className="route">
@@ -163,7 +180,7 @@ export function StoryPage({ s }: { s: AppState }) {
                   <div key={d.key} className="decision">
                     <div className="decision-head">
                       <b>{d.title}</b>
-                      <button className="link-btn" onClick={() => setSelected(d.chapter)} title="Открыть гайд главы">
+                      <button className="link-btn" onClick={() => setSelected(d.chapter)} title="Открыть главу">
                         {chapterName(d.chapter)} →
                       </button>
                     </div>
@@ -248,7 +265,7 @@ export function StoryPage({ s }: { s: AppState }) {
                   </label>
                 ))}
                 <p className="muted small">
-                  Путь к концовке подсвечен слева: пройдено {passed} из {total} глав. Подробности — в гайде концовки:{' '}
+                  Путь к концовке подсвечен слева: пройдено {passed} из {total} глав. Подробности — на странице концовки:{' '}
                   <button className="link-btn" onClick={() => setSelected(chosen.slug)}>
                     открыть
                   </button>

@@ -9,6 +9,7 @@ import type {
   MapInfo,
   MapBoss,
   BossSpawn,
+  GoonReport,
   MapLayer,
   MapLock,
   MapLoot,
@@ -375,7 +376,7 @@ function buildMaps(
   itemName: (id: string) => string,
   priceOf: (id: string) => number,
   isInjector: (id: string) => boolean
-): { maps: MapInfo[]; mapIdToName: Dict } {
+): { maps: MapInfo[]; mapIdToName: Dict; goons: GoonReport[] } {
   const all = Object.values<any>(data.maps)
   const isRare = rareItems(all, priceOf)
   const mapIdToName: Dict = {}
@@ -445,7 +446,14 @@ function buildMaps(
       loot: mapLoot(main, data.lootContainers ?? {}, ru, isRare, priceOf, isInjector)
     })
   }
-  return { maps, mapIdToName }
+  // последние доклады о Кочевниках (их же показывает сайт tarkov.dev)
+  const goons: GoonReport[] = (data.goonReports ?? []).map((r: any) => ({
+    map: mapIdToName[r.map] ?? null,
+    mapName: mapTitle[r.map] ?? '',
+    reporter: '',
+    at: Number(r.timestamp)
+  }))
+  return { maps, mapIdToName, goons }
 }
 
 // в данных у Кочевников записан только Knight, у сектантов — жрец
@@ -826,7 +834,7 @@ function itemsUsedInTasks(tasks: any[]): Map<string, string[]> {
 // версия в имени: при смене формата данных старый кэш просто не читается
 const cacheName = (mode: GameMode) => `gamedata-v${CACHE_VERSION}-${mode}.json`
 
-const CACHE_VERSION = 21
+const CACHE_VERSION = 22
 
 export function loadCached(mode: GameMode): GameData | null {
   for (let v = CACHE_VERSION; v >= 2; v--) {
@@ -955,7 +963,8 @@ export async function fetchGameData(
       hideout.status === 'fulfilled' && tradersOk
         ? buildHideout(hideout.value, traderNames, itemName)
         : (same?.hideout ?? []),
-    collector: tasksV ? collectorItems(rawTasks) : same?.collector
+    collector: tasksV ? collectorItems(rawTasks) : same?.collector,
+    goonReports: mapsV ? mapsV.goons : same?.goonReports
   }
   const complete = !!mapsV && tasksOk && itemsOk
   data.fetchedAt = complete ? Date.now() : (same?.fetchedAt ?? 0)
