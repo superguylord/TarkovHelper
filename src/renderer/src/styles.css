@@ -675,6 +675,13 @@ input:focus, select:focus { border-color: var(--brass); }
 .story-node.dim { opacity: 0.45; }
 .story-node.done button { color: var(--text-dim); text-decoration: line-through; }
 .story-goals { margin: 6px 0 12px; padding-left: 18px; color: var(--text-muted); font-size: 13px; }
+.story-steps { margin: 6px 0 14px; max-width: 860px; }
+.story-steps .qg-step-title { cursor: pointer; align-items: center; }
+.story-steps .qg-step-title input { accent-color: var(--brass); }
+.story-steps p { margin: 6px 0 0 24px; font-size: 13.5px; line-height: 1.5; }
+.story-goals-all { margin: 0 0 12px; font-size: 13px; color: var(--text-muted); }
+.story-goals-all summary { cursor: pointer; }
+.story-goals-all .story-goals { margin-top: 6px; }
 
 /* пересборка квестов персонажа по логам */
 .rebuild { margin: 0 0 12px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--brass); border-radius: var(--radius-md); }

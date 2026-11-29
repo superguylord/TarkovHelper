@@ -5,6 +5,7 @@ import { DECISIONS, ENDINGS, endingStatus, type EndingStatus } from '../storyEnd
 
 const doneKey = (slug: string) => `story:${slug}`
 const prepKey = (ending: string, i: number) => `story-prep:${ending}:${i}`
+const stepKey = (slug: string, i: number) => `story-step:${slug}:${i}`
 
 function loadEnding(profile: string): string | null {
   try {
@@ -32,7 +33,7 @@ const STATE_LABEL: Record<EndingStatus['state'], string> = { 'on-path': 'по п
  * Сюжет: главы и развилки (свои данные; цели глав — по фактам EFT Wiki). Два способа идти по сюжету:
  *  — выбрать концовку заранее: подсвечивается путь, видно, что выбрать на развилках и что подготовить;
  *  — решать по ходу: отмечаете решения, которые уже приняли в игре, и видно, какие концовки ещё открыты.
- * Клик по главе открывает её цели и ссылку на статью вики.
+ * Клик по главе открывает прохождение (свой пересказ фактов вики), цели и ссылку на статью вики с фото мест.
  */
 export function StoryPage({ s }: { s: AppState }) {
   const [nodes, setNodes] = useState<StoryNode[] | null>(null)
@@ -66,6 +67,9 @@ export function StoryPage({ s }: { s: AppState }) {
   const status = (slug: string) => endingStatus(slug, choices)
   const roots = nodes.filter((n) => !n.parents.length)
   const current = selected ? byslug.get(selected) : null
+  // у концовки своего прохождения нет: финальный рейд на Терминал у всех концовок общий — показываем его
+  const guideOf = current && (current.guide ? current : endings.includes(current) ? branch : null)
+  const guide = guideOf?.guide ?? null
   const isDone = (key: string) => !!s.progress.objectives[key]
   const pickEnding = (slug: string | null) => {
     setEnding(slug)
@@ -135,13 +139,6 @@ export function StoryPage({ s }: { s: AppState }) {
         {current ? (
           <>
             <h2>{current.name}</h2>
-            {current.goals.length > 0 && (
-              <ul className="story-goals">
-                {current.goals.map((g, i) => (
-                  <li key={i}>{g}</li>
-                ))}
-              </ul>
-            )}
             {ENDINGS[current.slug] && (
               <>
                 <div className="eyebrow">Что нужно для концовки</div>
@@ -155,13 +152,58 @@ export function StoryPage({ s }: { s: AppState }) {
                 </ul>
               </>
             )}
-            {!current.goals.length && !ENDINGS[current.slug] && <p className="muted">Целей главы в данных нет — подробности в статье вики.</p>}
+            {guide && guideOf && (
+              <>
+                <div className="eyebrow">
+                  {guideOf === current ? 'Как пройти' : `Финальный рейд — «${guideOf.name}», общий для всех концовок`}
+                </div>
+                <ol className="qg-steps story-steps">
+                  {guide.map((st, i) => {
+                    const key = stepKey(guideOf.slug, i)
+                    const done = isDone(key)
+                    return (
+                      <li key={i} className={`qg-step${done ? ' done' : ''}`}>
+                        <label className="qg-step-title">
+                          <input type="checkbox" checked={done} onChange={(e) => window.api.setObjectiveDone(key, e.target.checked)} />
+                          <span>
+                            {i + 1}. {st.title}
+                          </span>
+                        </label>
+                        {st.text.map((t, j) => (
+                          <p key={j}>{t}</p>
+                        ))}
+                      </li>
+                    )
+                  })}
+                </ol>
+              </>
+            )}
+            {current.goals.length > 0 &&
+              (guide ? (
+                <details className="story-goals-all">
+                  <summary>Все цели главы ({current.goals.length})</summary>
+                  <ul className="story-goals">
+                    {current.goals.map((g, i) => (
+                      <li key={i}>{g}</li>
+                    ))}
+                  </ul>
+                </details>
+              ) : (
+                <ul className="story-goals">
+                  {current.goals.map((g, i) => (
+                    <li key={i}>{g}</li>
+                  ))}
+                </ul>
+              ))}
+            {!guide && !current.goals.length && !ENDINGS[current.slug] && (
+              <p className="muted">Прохождения главы в данных нет — подробности в статье вики.</p>
+            )}
             <p className="small">
-              <a href={current.url} target="_blank" rel="noreferrer">
-                Открыть главу в вики ↗
+              <a href={(guideOf ?? current).url} target="_blank" rel="noreferrer">
+                {guide ? 'Фото мест и подробности — в статье вики ↗' : 'Открыть главу в вики ↗'}
               </a>
             </p>
-            <p className="muted small">Цели глав — по фактам EFT Wiki (CC BY-NC-SA).</p>
+            <p className="muted small">Прохождение и цели глав — факты EFT Wiki (CC BY-NC-SA), пересказ своими словами.</p>
           </>
         ) : (
           <div className="route">

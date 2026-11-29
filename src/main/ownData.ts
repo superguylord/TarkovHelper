@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { GameData, StoryNode, Task } from '@shared/types'
+import type { GameData, StoryNode, StoryStep, Task } from '@shared/types'
 
 // Свой набор данных о квестах (resources/data/wiki-quests.json): квесты, которых ещё нет в данных
 // tarkov.dev (сезон KORD BREACH, новые квесты обновлений), требования и главы сюжета. Собран из фактов
@@ -170,14 +170,27 @@ const STORY: { slug: string; name: string; wiki: string; parents: string[] }[] =
 ]
 const wikiUrl = (title: string) => `https://escapefromtarkov.fandom.com/ru/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`
 
+let guidesCache: Record<string, StoryStep[]> | null = null
+function storyGuides(): Record<string, StoryStep[]> {
+  if (guidesCache) return guidesCache
+  try {
+    guidesCache = (JSON.parse(readFileSync(join(dataDir(), 'story-guides.json'), 'utf8')).guides ?? {}) as Record<string, StoryStep[]>
+  } catch {
+    guidesCache = {}
+  }
+  return guidesCache
+}
+
 export function storyNodes(): StoryNode[] {
   const byName = new Map(wiki().quests.map((q) => [q.name, q]))
+  const guides = storyGuides()
   return STORY.map((c) => ({
     slug: c.slug,
     name: c.name,
     parents: c.parents,
     next: STORY.filter((x) => x.parents.includes(c.slug)).map((x) => x.slug),
     goals: c.wiki === 'Концовки' ? [] : (byName.get(c.wiki)?.objectives ?? []),
+    guide: guides[c.slug],
     url: wikiUrl(c.wiki)
   }))
 }

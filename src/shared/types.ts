@@ -79,7 +79,14 @@ export interface StoryNode {
   parents: string[] // slug глав, после которых открывается
   next: string[] // slug следующих глав
   goals: string[] // цели главы
+  guide?: StoryStep[] // как пройти главу (свой пересказ)
   url: string
+}
+
+/** Шаг прохождения главы сюжета. */
+export interface StoryStep {
+  title: string
+  text: string[]
 }
 
 export interface MapInfo {
