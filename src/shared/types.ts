@@ -57,6 +57,15 @@ export interface MapLoot extends Point3 {
   items: string[] // id предметов этой категории, которые тут могут лежать (у рассыпного лута)
 }
 
+/** Место появления босса: центр его точек появления в этой зоне. */
+export interface BossSpawn extends Point3 {
+  name: string
+  zone: string // название места по-русски, если есть в данных
+  chance: number // шанс, что босс появится именно здесь, за рейд (0..1)
+  bossChance: number // шанс, что босс вообще будет на карте
+  approx?: boolean // в данных нет точек — отметка стоит на подписи района с тем же названием
+}
+
 export interface MapBoss {
   name: string
   chance: number // 0..1
@@ -83,6 +92,8 @@ export interface MapInfo {
   labels: MapLabel[] // подписи районов и зданий
   spawns?: Point3[] // спауны ЧВК (близкие точки одного места слиты в одну)
   bosses?: MapBoss[] // боссы локации с шансом появления
+  bossSpawns?: BossSpawn[] // где именно появляются боссы (точка на каждое место)
+  btrStops?: (Point3 & { name: string })[] // остановки БТР (Лес, Улицы)
   locks?: MapLock[] // запертые двери, багажники и контейнеры с ключами
   loot?: MapLoot[] // редкий лут: сейфы, ящики снабжения и места, где может лежать дорогой предмет
   tilePath?: string

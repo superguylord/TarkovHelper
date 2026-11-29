@@ -13,6 +13,8 @@ const LAYER_TOGGLES = [
   ['extracts', 'Выходы'],
   ['labels', 'Названия'],
   ['spawns', 'Спауны'],
+  ['bosses', 'Боссы'],
+  ['btr', 'БТР'],
   ['keys', 'Ключи'],
   ['loot', 'Редкий лут'],
   ['injectors', 'Инъекторы']
@@ -24,6 +26,8 @@ const DEFAULT_LAYERS: LayerOpts = {
   extracts: true,
   labels: true,
   spawns: true,
+  bosses: true,
+  btr: true,
   keys: true,
   loot: true,
   injectors: true
@@ -150,6 +154,24 @@ export function MapPage({ s, nav }: { s: AppState; nav: Nav }) {
       }
     }
     if (opts.loot) for (const x of map.loot ?? []) if (x.kind === 'container') out.push({ point: x, kind: 'container', label: x.name })
+    // боссы: несколько боссов в одном месте (Стронгхолд: Решала, Кочевники, сектанты) — одна отметка
+    if (opts.bosses) {
+      const spots: { point: (typeof map.bossSpawns & {})[number]; lines: string[]; names: string[] }[] = []
+      for (const b of [...(map.bossSpawns ?? [])].sort((a, c) => c.chance - a.chance)) {
+        const pct = (v: number) => `${Math.round(v * 100)}%`
+        const where = b.zone ? ` — ${b.zone}${b.approx ? ' (место примерное)' : ''}` : ''
+        const line = `${b.name}${where}: ${pct(b.chance)} за рейд${b.chance < b.bossChance - 0.005 ? ` (на карте — ${pct(b.bossChance)})` : ''}`
+        const spot = spots.find((s) => Math.hypot(s.point.x - b.x, s.point.z - b.z) < 15 && Math.abs(s.point.y - b.y) < 4)
+        if (spot) {
+          if (!spot.names.includes(b.name)) spot.names.push(b.name)
+          spot.lines.push(line)
+        } else spots.push({ point: b, lines: [line], names: [b.name] })
+      }
+      for (const s of spots) out.push({ point: s.point, kind: 'boss', label: s.names.join(', '), detail: s.lines.join('; ') })
+    }
+    if (opts.btr) {
+      for (const s of map.btrStops ?? []) out.push({ point: s, kind: 'btr', label: 'Остановка БТР', detail: s.name || undefined })
+    }
     // рассыпной лут: в одной точке может быть и редкая находка, и инъектор — показываем одну
     // отметку (значок — по первой категории) с общей подсказкой, чтобы значки не лежали друг на друге
     const spots = new Map<string, { point: MapLoot; cats: { poi: MapPoi['kind']; title: string; items: string[] }[] }>()
@@ -172,7 +194,7 @@ export function MapPage({ s, nav }: { s: AppState; nav: Nav }) {
       out.push({ point, kind: cats[0].poi, label: cats.map((c) => c.title).join(' · '), detail: `Может лежать: ${what.join(', ')}` })
     }
     return out
-  }, [data, map, quests, opts.keys, opts.loot, opts.injectors])
+  }, [data, map, quests, opts.keys, opts.loot, opts.injectors, opts.bosses, opts.btr])
 
   // приближаем к точкам выбранного квеста
   const focus = useMemo(

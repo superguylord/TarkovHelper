@@ -8,6 +8,7 @@ import type {
   Item,
   MapInfo,
   MapBoss,
+  BossSpawn,
   MapLayer,
   MapLock,
   MapLoot,
@@ -410,6 +411,13 @@ function buildMaps(
         position: t.position ?? null,
       })
     }
+    const labels = (g.labels ?? []).map((l: any) => ({
+      x: l.position[0],
+      z: l.position[1],
+      text: labelName(l.text),
+      size: l.size,
+      rotation: l.rotation
+    }))
     maps.push({
       normalizedName: group.normalizedName,
       name: tr(ru, main.name),
@@ -417,13 +425,7 @@ function buildMaps(
       svgPath: g.svgPath,
       svgLayer: g.svgLayer,
       layers: (g.layers ?? []).map(toLayer),
-      labels: (g.labels ?? []).map((l: any) => ({
-        x: l.position[0],
-        z: l.position[1],
-        text: labelName(l.text),
-        size: l.size,
-        rotation: l.rotation
-      })),
+      labels,
       tilePath: g.tilePath,
       tileSize: g.tileSize,
       minZoom: g.minZoom,
@@ -435,6 +437,10 @@ function buildMaps(
       extracts,
       spawns: pmcSpawns(main.spawns),
       bosses: mapBosses(main.bosses, data.mobs ?? {}, ru),
+      bossSpawns: mapBossSpawns(main, data.mobs ?? {}, ru, labels),
+      btrStops: (main.btrStops ?? [])
+        .filter((s: any) => Number.isFinite(s.x) && Number.isFinite(s.z))
+        .map((s: any) => ({ x: s.x, y: s.y ?? 0, z: s.z, name: /[а-яё]/i.test(tr(ru, s.name)) ? tr(ru, s.name) : '' })),
       locks: mapLocks(main.locks, itemName),
       loot: mapLoot(main, data.lootContainers ?? {}, ru, isRare, priceOf, isInjector)
     })
@@ -450,7 +456,7 @@ function mapBosses(bosses: any[] = [], mobs: Record<string, any>, ru: Dict): Map
   const out = new Map<string, MapBoss>()
   for (const b of bosses) {
     const id = String(b.mob ?? '')
-    if (!/^boss/.test(id) && id !== 'sectantPriest') continue
+    if (!isBoss(id)) continue
     const name = BOSS_NAMES[id] ?? tr(ru, mobs[id]?.name ?? id)
     // названия мест оставляем только переведённые — остальное в данных служебные коды зон
     const zones: string[] = (b.spawnLocations ?? []).map((l: any) => tr(ru, l.name)).filter((z: string) => /[а-яё]/i.test(z))
@@ -460,6 +466,73 @@ function mapBosses(bosses: any[] = [], mobs: Record<string, any>, ru: Dict): Map
     out.set(name, cur)
   }
   return [...out.values()].filter((b) => b.chance > 0).sort((a, b) => b.chance - a.chance)
+}
+
+const isBoss = (id: string) => /^boss/.test(id) || id === 'sectantPriest'
+
+/** Близкие точки (в пределах r метров) сливаем в одну — центр группы. */
+function clusters(points: Point3[], r: number): Point3[] {
+  const groups: { sum: Point3; n: number }[] = []
+  for (const p of points) {
+    const g = groups.find((x) => Math.hypot(x.sum.x / x.n - p.x, x.sum.z / x.n - p.z) <= r)
+    if (g) {
+      g.sum = { x: g.sum.x + p.x, y: g.sum.y + p.y, z: g.sum.z + p.z }
+      g.n++
+    } else groups.push({ sum: { ...p }, n: 1 })
+  }
+  return groups.map(({ sum, n }) => ({ x: sum.x / n, y: sum.y / n, z: sum.z / n }))
+}
+
+/**
+ * Где появляются боссы: точка на каждое место появления (центр его точек) с шансом за рейд.
+ * У части мест в данных нет координат — тогда берём точки появления боссов с тем же названием зоны.
+ */
+// места появления, у которых подпись района на карте называется иначе
+const ZONE_LABEL: Dict = { Общежития: 'Общага', 'Новая автозаправочная станция': 'Новая заправка', 'Погодная станция': 'Метеостанция' }
+const normZone = (s: string) => s.toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/g, ' ').trim()
+
+function mapBossSpawns(main: any, mobs: Record<string, any>, ru: Dict, labels: { x: number; z: number; text: string }[]): BossSpawn[] {
+  // точка подписи района с тем же названием — если у места появления в данных нет координат
+  const labelPoint = (zone: string): Point3 | null => {
+    const want = normZone(ZONE_LABEL[zone] ?? zone)
+    if (!want) return null
+    const l = labels.find((x) => normZone(x.text) === want)
+    return l ? { x: l.x, y: 0, z: l.z } : null
+  }
+  const out: BossSpawn[] = []
+  for (const b of main.bosses ?? []) {
+    const id = String(b.mob ?? '')
+    if (!isBoss(id) || !(b.spawnChance > 0)) continue
+    const name = BOSS_NAMES[id] ?? tr(ru, mobs[id]?.name ?? id)
+    for (const loc of b.spawnLocations ?? []) {
+      let pts: Point3[] = (loc.positions ?? []).filter((p: any) => p && Number.isFinite(p.x))
+      if (!pts.length) {
+        pts = (main.spawns ?? [])
+          .filter((s: any) => s.position && s.zoneName === loc.spawnKey && (s.categories ?? []).includes('boss'))
+          .map((s: any) => s.position)
+      }
+      const zone = tr(ru, loc.name)
+      let approx = false
+      if (!pts.length) {
+        const p = labelPoint(zone)
+        if (p) {
+          pts = [p]
+          approx = true
+        }
+      }
+      const chance = b.spawnChance * (loc.chance ?? 1)
+      // точки одного места (например, по всей территории Стронгхолда) — одна отметка в центре
+      for (const c of clusters(pts, 100)) {
+        // один босс бывает в данных несколько раз (разные варианты охраны) — одно место, наибольший шанс
+        const same = out.find((x) => x.name === name && Math.hypot(x.x - c.x, x.z - c.z) < 5)
+        if (same) {
+          same.chance = Math.max(same.chance, chance)
+          same.bossChance = Math.max(same.bossChance, b.spawnChance)
+        } else out.push({ ...c, name, zone: /[а-яё]/i.test(zone) ? zone : '', chance, bossChance: b.spawnChance, ...(approx ? { approx } : {}) })
+      }
+    }
+  }
+  return out
 }
 
 /** Запертые двери, багажники и контейнеры: где нужен какой ключ. */
@@ -753,7 +826,7 @@ function itemsUsedInTasks(tasks: any[]): Map<string, string[]> {
 // версия в имени: при смене формата данных старый кэш просто не читается
 const cacheName = (mode: GameMode) => `gamedata-v${CACHE_VERSION}-${mode}.json`
 
-const CACHE_VERSION = 19
+const CACHE_VERSION = 21
 
 export function loadCached(mode: GameMode): GameData | null {
   for (let v = CACHE_VERSION; v >= 2; v--) {

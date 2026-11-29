@@ -68,7 +68,7 @@ const icon = (html: string, size: [number, number], anchor: [number, number]) =>
 /** Мелкая отметка на карте: замок с ключом или редкий лут. Как и спауны, видна на приближенной карте. */
 export interface MapPoi {
   point: Point3
-  kind: 'key' | 'key-quest' | 'container' | 'loot' | 'injector'
+  kind: 'key' | 'key-quest' | 'container' | 'loot' | 'injector' | 'boss' | 'btr'
   label: string
   detail?: string
 }
@@ -79,6 +79,14 @@ const KEY_GLYPH = (c: string) =>
 const POI_SVG = (fill: string, glyph: string) =>
   `<svg viewBox="0 0 18 18" width="18" height="18"><circle cx="9" cy="9" r="8" fill="${fill}" stroke="#0a0f0c" stroke-width="1.3"/>${glyph}</svg>`
 const poiIcon = (html: string) => L.divIcon({ className: 'map-icon poi-icon', html, iconSize: [18, 18], iconAnchor: [9, 9] })
+// боссы и остановки БТР — крупнее и видны и на общем виде карты (их немного, а знать о них важно)
+const bigIcon = (fill: string, glyph: string) =>
+  L.divIcon({
+    className: 'map-icon big-poi',
+    html: `<svg viewBox="0 0 18 18" width="22" height="22"><circle cx="9" cy="9" r="8" fill="${fill}" stroke="#0a0f0c" stroke-width="1.2"/>${glyph}</svg>`,
+    iconSize: [22, 22],
+    iconAnchor: [11, 11]
+  })
 const POI_ICONS: Record<MapPoi['kind'], L.DivIcon> = {
   key: poiIcon(POI_SVG('#4f93c4', KEY_GLYPH('#fff'))),
   'key-quest': poiIcon(POI_SVG('#d9b45a', KEY_GLYPH('#0a0f0c'))),
@@ -89,6 +97,16 @@ const POI_ICONS: Record<MapPoi['kind'], L.DivIcon> = {
   // шприц
   injector: poiIcon(
     POI_SVG('#2f9e8f', '<path d="M5.4 12.6l5.6-5.6M10.1 5.1l2.8 2.8M12.6 4.2l1.2 1.2M7.3 9.5l1.2 1.2" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>')
+  ),
+  // череп
+  boss: bigIcon(
+    '#a8382b',
+    '<path d="M9 3.8c-2.7 0-4.6 1.9-4.6 4.4 0 1.5.7 2.7 1.8 3.3v1.9h5.6v-1.9c1.1-.6 1.8-1.8 1.8-3.3 0-2.5-1.9-4.4-4.6-4.4z" fill="#fff"/><circle cx="7.2" cy="8.4" r="1.15" fill="#a8382b"/><circle cx="10.8" cy="8.4" r="1.15" fill="#a8382b"/><path d="M8 13.4v-1.2M10 13.4v-1.2" stroke="#a8382b" stroke-width=".9"/>'
+  ),
+  // бронемашина
+  btr: bigIcon(
+    '#5f7d3a',
+    '<path d="M3.6 11.2V8.6l1.6-1.9h7.4l1.8 1.9v2.6z" fill="#fff"/><rect x="7.3" y="4.9" width="3.6" height="1.9" rx=".5" fill="#fff"/><path d="M10.9 5.8h3" stroke="#fff" stroke-width=".9"/><circle cx="5.6" cy="12.3" r="1.25" fill="#fff" stroke="#5f7d3a" stroke-width=".7"/><circle cx="9" cy="12.3" r="1.25" fill="#fff" stroke="#5f7d3a" stroke-width=".7"/><circle cx="12.4" cy="12.3" r="1.25" fill="#fff" stroke="#5f7d3a" stroke-width=".7"/>'
   )
 }
 
@@ -320,11 +338,12 @@ export function MapView({ map, markers, position, focus, style, layer, labels, s
         icon: POI_ICONS[p.kind],
         keyboard: false,
         opacity: other ? 0.4 : 1,
-        // ключи для взятых квестов — поверх остальных мелких отметок
-        zIndexOffset: p.kind === 'key-quest' ? -500 : -900
+        // боссы и БТР — поверх мелких отметок, ключи для взятых квестов — поверх остальных
+        zIndexOffset: p.kind === 'boss' || p.kind === 'btr' ? -300 : p.kind === 'key-quest' ? -500 : -900
       })
       const detail = p.detail ? `<br><small>${escapeHtml(p.detail)}</small>` : ''
-      marker.bindTooltip(`<b>${escapeHtml(p.label)}</b>${detail}`, { className: 'mk-tip mk-tip-exit', direction: 'top', offset: [0, -8] })
+      const big = p.kind === 'boss' || p.kind === 'btr'
+      marker.bindTooltip(`<b>${escapeHtml(p.label)}</b>${detail}`, { className: 'mk-tip mk-tip-exit', direction: 'top', offset: [0, big ? -10 : -8] })
       group.addLayer(marker)
     }
     const el = m.getContainer()
