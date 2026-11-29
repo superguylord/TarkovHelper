@@ -87,6 +87,15 @@ export interface StoryNode {
 export interface StoryStep {
   title: string
   text: string[]
+  photos?: StoryPhoto[]
+}
+
+/** Фото места со страницы главы на EFT Wiki: картинка грузится из вики, в приложение не входит. */
+export interface StoryPhoto {
+  thumb: string // превью ~480 px
+  full: string // для просмотра, до 1600 px
+  caption: string
+  page: string // страница файла на вики (источник)
 }
 
 export interface MapInfo {
