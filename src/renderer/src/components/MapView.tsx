@@ -68,9 +68,11 @@ const icon = (html: string, size: [number, number], anchor: [number, number]) =>
 /** Мелкая отметка на карте: замок с ключом или редкий лут. Как и спауны, видна на приближенной карте. */
 export interface MapPoi {
   point: Point3
-  kind: 'key' | 'key-quest' | 'container' | 'loot' | 'injector' | 'boss' | 'btr'
+  kind: 'key' | 'key-quest' | 'container' | 'loot' | 'injector' | 'boss' | 'btr' | 'custom'
   label: string
   detail?: string
+  svg?: string // для 'custom': значок (SVG 18×18)
+  keep?: boolean // видна и на общем виде карты
 }
 
 // значки: кружок с рисунком внутри — ключ (синий; жёлтый — нужен для взятого квеста), сейф, драгоценность
@@ -87,7 +89,22 @@ const bigIcon = (fill: string, glyph: string) =>
     iconSize: [22, 22],
     iconAnchor: [11, 11]
   })
-const POI_ICONS: Record<MapPoi['kind'], L.DivIcon> = {
+const customIcons = new Map<string, L.DivIcon>()
+function customIcon(p: MapPoi): L.DivIcon {
+  const key = `${p.svg}|${p.keep}`
+  let icon = customIcons.get(key)
+  if (!icon) {
+    icon = L.divIcon({
+      className: `map-icon poi-icon${p.keep ? ' poi-keep' : ''}`,
+      html: p.svg ?? POI_SVG('#8a8a8a', ''),
+      iconSize: [18, 18],
+      iconAnchor: [9, 9]
+    })
+    customIcons.set(key, icon)
+  }
+  return icon
+}
+const POI_ICONS: Record<Exclude<MapPoi['kind'], 'custom'>, L.DivIcon> = {
   key: poiIcon(POI_SVG('#4f93c4', KEY_GLYPH('#fff'))),
   'key-quest': poiIcon(POI_SVG('#d9b45a', KEY_GLYPH('#0a0f0c'))),
   container: poiIcon(
@@ -336,11 +353,11 @@ export function MapView({ map, markers, position, focus, focusZoom, style, layer
     for (const p of pois ?? []) {
       const other = layerOfPoint(layers, p.point) !== active
       const marker = L.marker(toLatLng(p.point), {
-        icon: POI_ICONS[p.kind],
+        icon: p.kind === 'custom' ? customIcon(p) : POI_ICONS[p.kind],
         keyboard: false,
         opacity: other ? 0.4 : 1,
-        // боссы и БТР — поверх мелких отметок, ключи для взятых квестов — поверх остальных
-        zIndexOffset: p.kind === 'boss' || p.kind === 'btr' ? -300 : p.kind === 'key-quest' ? -500 : -900
+        // боссы и БТР — поверх мелких отметок, ключи для взятых квестов и видимые на общем виде — поверх остальных
+        zIndexOffset: p.kind === 'boss' || p.kind === 'btr' ? -300 : p.kind === 'key-quest' || p.keep ? -500 : -900
       })
       const detail = p.detail ? `<br><small>${escapeHtml(p.detail)}</small>` : ''
       const big = p.kind === 'boss' || p.kind === 'btr'

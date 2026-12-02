@@ -7,6 +7,7 @@ import { QuestPage } from './QuestPage'
 import { buildMarkers, loadFaction, questsOnMap, type Faction } from '../mapMarkers'
 import type { Nav } from '../MainApp'
 import { MAP_STYLES, availableLayers, layerOfPoint } from '../mapLayers'
+import { useMapExtras } from '@extras'
 
 const LAYER_TOGGLES = [
   ['quests', 'Квесты'],
@@ -196,6 +197,10 @@ export function MapPage({ s, nav }: { s: AppState; nav: Nav }) {
     return out
   }, [data, map, quests, opts.keys, opts.loot, opts.injectors, opts.bosses, opts.btr])
 
+  // отметки и настройки дополнений своей сборки (в публичной сборке их нет)
+  const extra = useMapExtras(map, s)
+  const allPois = useMemo(() => (extra.pois.length ? [...pois, ...extra.pois] : pois), [pois, extra.pois])
+
   // приближаем к точкам выбранного квеста
   const focus = useMemo(
     () => (task && map ? task.objectives.flatMap((o) => o.points.filter((p) => p.map === map.normalizedName)) : null),
@@ -291,6 +296,7 @@ export function MapPage({ s, nav }: { s: AppState; nav: Nav }) {
             Дикий
           </button>
         </div>
+        {extra.panel}
 
         <div className="eyebrow">Вид карты</div>
         <div className="seg seg-small">
@@ -321,7 +327,7 @@ export function MapPage({ s, nav }: { s: AppState; nav: Nav }) {
           layer={floor}
           labels={opts.labels ? map.labels : undefined}
           spawns={opts.spawns ? map.spawns : undefined}
-          pois={pois}
+          pois={allPois}
           onMarkerClick={onMarkerClick}
         />
         {floors.length > 0 && (
