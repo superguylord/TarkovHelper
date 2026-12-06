@@ -2,13 +2,6 @@ import { useState } from 'react'
 import type { AppState } from '../useAppState'
 import { PROFILE_LABEL } from '@shared/types'
 
-type Filter = 'left' | 'found' | 'all'
-const FILTERS: [Filter, string][] = [
-  ['left', 'Не найдены'],
-  ['found', 'Найдены'],
-  ['all', 'Все']
-]
-
 const marksWord = (n: number) =>
   n % 10 === 1 && n % 100 !== 11 ? 'отметку' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'отметки' : 'отметок'
 
@@ -18,7 +11,6 @@ const rubShort = (n: number) =>
 /** Предметы для «Коллекционера» (Каппа): отмечайте найденные в рейде — у каждого персонажа свои отметки. */
 export function KappaPage({ s }: { s: AppState }) {
   const { data, progress, live } = s
-  const [filter, setFilter] = useState<Filter>('left')
   const [query, setQuery] = useState('')
   const [confirmClear, setConfirmClear] = useState(false)
   const profile = live?.profile ?? 'pvp'
@@ -37,11 +29,7 @@ export function KappaPage({ s }: { s: AppState }) {
   const left = all.filter((k) => !isFound(k.id))
   const price = (id: string) => items.get(id)?.avg24hPrice || items.get(id)?.lastLowPrice || 0
   const q = query.trim().toLowerCase()
-  const shown = all.filter(
-    (k) =>
-      (filter === 'all' || (filter === 'found') === isFound(k.id)) &&
-      (!q || `${k.item?.name ?? ''} ${k.item?.shortName ?? ''}`.toLowerCase().includes(q))
-  )
+  const shown = all.filter((k) => !q || `${k.item?.name ?? ''} ${k.item?.shortName ?? ''}`.toLowerCase().includes(q))
 
   return (
     <div className="page kappa">
@@ -62,13 +50,6 @@ export function KappaPage({ s }: { s: AppState }) {
         </div>
       </div>
       <div className="toolbar">
-        <div className="seg">
-          {FILTERS.map(([f, label]) => (
-            <button key={f} className={filter === f ? 'active' : ''} onClick={() => setFilter(f)}>
-              {label}
-            </button>
-          ))}
-        </div>
         <input className="search" placeholder="Поиск предмета" value={query} onChange={(e) => setQuery(e.target.value)} />
         {!questDone && found.size > 0 && (
           <div className="kappa-clear">
@@ -111,7 +92,7 @@ export function KappaPage({ s }: { s: AppState }) {
             {isFound(k.id) && <span className="kappa-check">✓</span>}
           </button>
         ))}
-        {shown.length === 0 && <div className="empty">{filter === 'left' ? 'Всё найдено!' : 'Ничего не найдено.'}</div>}
+        {shown.length === 0 && <div className="empty">Ничего не найдено.</div>}
       </div>
     </div>
   )
