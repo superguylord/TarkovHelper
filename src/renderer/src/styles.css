@@ -298,6 +298,7 @@ input:focus, select:focus { border-color: var(--brass); }
 .price-cell b { font-size: 15px; }
 .price-cell.best { border-color: var(--brass); }
 .price-cell.best b { color: var(--brass-strong); }
+.price-fresh { margin-top: 6px; font-size: 11.5px; color: var(--text-dim); }
 .price-tasks { margin-top: 10px; font-size: 12.5px; color: var(--text-muted); }
 
 .settings { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Item } from '@shared/types'
 import type { AppState } from '../useAppState'
-import { rub } from '../questLogic'
+import { fleaPrice, rub } from '../questLogic'
 
 type Mode = 'sell' | 'buy'
 
@@ -16,7 +16,7 @@ const LEVELS = ['', 'I', 'II', 'III', 'IV']
 /** Подробно по одному предмету: кто сколько даст и где купить. */
 function ItemPrices({ item, onBack }: { item: Item; onBack: () => void }) {
   const slots = item.width * item.height
-  const flea = item.avg24hPrice ?? item.lastLowPrice
+  const flea = fleaPrice(item)
   const bestSell = item.sellTo[0]?.priceRUB ?? 0
   return (
     <div className="page tp-item">
@@ -53,7 +53,7 @@ function ItemPrices({ item, onBack }: { item: Item; onBack: () => void }) {
             </table>
           )}
           <div className="tp-flea">
-            Для сравнения, барахолка: <b>{rub(flea)}</b>
+            Для сравнения, барахолка сейчас: <b>{rub(flea)}</b>
             {flea != null && bestSell > 0 && (
               <span className={flea > bestSell ? 'up' : 'down'}>
                 {flea > bestSell ? ` — на ${rub(flea - bestSell)} дороже, чем у торговца` : ' — торговец даёт больше'}
@@ -209,7 +209,7 @@ export function TradersPage({ s }: { s: AppState }) {
                 </span>
                 <span className="muted">{p.who}</span>
                 <span className="num">{p.value}</span>
-                <span className="num muted">{rub(i.avg24hPrice ?? i.lastLowPrice)}</span>
+                <span className="num muted">{rub(fleaPrice(i))}</span>
               </button>
             )
           })}

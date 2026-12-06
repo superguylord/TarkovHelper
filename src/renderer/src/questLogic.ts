@@ -1,4 +1,4 @@
-import type { Progress, Task } from '@shared/types'
+import type { Item, Progress, Task } from '@shared/types'
 
 export type QuestState = 'active' | 'available' | 'locked' | 'completed' | 'failed'
 
@@ -31,3 +31,17 @@ export function questState(task: Task, progress: Progress): QuestState {
 
 export const rub = (n: number | null | undefined) =>
   n == null ? '—' : `${Math.round(n).toLocaleString('ru-RU')} ₽`
+
+/** Цена на барахолке сейчас: самое дешёвое предложение при последней проверке, иначе средняя за сутки. */
+export const fleaPrice = (i: Item | undefined): number | null => i?.lastLowPrice ?? i?.avg24hPrice ?? null
+
+/** «5 мин назад» — когда tarkov.dev последний раз проверял цену. */
+export function priceAge(iso: string | undefined): string | null {
+  if (!iso) return null
+  const min = Math.round((Date.now() - Date.parse(iso)) / 60000)
+  if (!Number.isFinite(min)) return null
+  if (min < 1) return 'только что'
+  if (min < 60) return `${min} мин назад`
+  const h = Math.round(min / 60)
+  return h < 24 ? `${h} ч назад` : `${Math.round(h / 24)} дн назад`
+}

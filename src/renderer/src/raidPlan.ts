@@ -1,7 +1,7 @@
 import type { BringItem, GameData, Item, MapInfo, Progress, Task } from '@shared/types'
 import { FLEA_LEVEL } from '@shared/types'
 import { objectiveHere, questsOnMap } from './mapMarkers'
-import { rub } from './questLogic'
+import { fleaPrice, rub } from './questLogic'
 
 export interface PlanItem extends BringItem {
   purposes: string[] // названия квестов
@@ -51,7 +51,7 @@ export function availability(item: Item, data: GameData, progress: Progress): Av
     !taskName || data.tasks.some((t) => t.name === taskName && progress.tasks[t.id] === 'completed')
   const offer = item.buyFrom.find((o) => o.level <= level(o.trader) && unlocked(o.taskUnlock))
   if (offer) return { ok: true, source: `${offer.trader}, ур. ${offer.level} · ${rub(offer.priceRUB)}` }
-  const flea = item.avg24hPrice ?? item.lastLowPrice
+  const flea = fleaPrice(item)
   if (flea != null && fleaOpen(progress)) return { ok: true, source: `Барахолка · ~${rub(flea)}` }
 
   const reasons: string[] = []

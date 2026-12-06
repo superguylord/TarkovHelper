@@ -769,6 +769,8 @@ function toItem(i: any, ru: Dict, traders: Dict, usedIn: Map<string, string[]>, 
     shortName: tr(ru, i.shortName),
     avg24hPrice: i.avg24hPrice || null,
     lastLowPrice: i.lastLowPrice || null,
+    offers: i.lastOfferCount || 0,
+    priceUpdated: i.updated || undefined,
     basePrice: i.basePrice ?? 0,
     width: i.width ?? 1,
     height: i.height ?? 1,
@@ -891,6 +893,26 @@ function normalize(d: GameData, old: boolean): GameData {
 }
 
 /**
+ * Свежие цены барахолки между полными обновлениями: только выгрузка предметов, без переводов,
+ * квестов и карт (около 2 МБ). В кэш не пишется — после перезапуска цены обновятся заново.
+ */
+export async function fetchPrices(d: GameData): Promise<GameData> {
+  const raw: Record<string, any> = (await getJson(`${JSON_BASE}/${d.gameMode}/items`)).data.items
+  const items = d.items.map((i) => {
+    const r = raw[i.id]
+    if (!r) return i
+    return {
+      ...i,
+      avg24hPrice: r.avg24hPrice || null,
+      lastLowPrice: r.lastLowPrice || null,
+      offers: r.lastOfferCount || 0,
+      priceUpdated: r.updated || undefined
+    }
+  })
+  return { ...d, items, pricesAt: Date.now() }
+}
+
+/**
  * Загружает всё, что получится; чего не удалось получить — берём из прошлого кэша.
  * complete = false, если хоть что-то не загрузилось (тогда стоит повторить позже).
  */
@@ -930,8 +952,8 @@ export async function fetchGameData(
 
   // цены — чтобы отобрать «редкий лут» на картах
   const prices = new Map<string, number>()
-  for (const i of same?.items ?? []) prices.set(i.id, i.avg24hPrice ?? i.lastLowPrice ?? i.basePrice ?? 0)
-  if (itemsV) for (const i of Object.values<any>(itemsV.data.items)) prices.set(i.id, i.avg24hPrice || i.lastLowPrice || i.basePrice || 0)
+  for (const i of same?.items ?? []) prices.set(i.id, i.lastLowPrice ?? i.avg24hPrice ?? i.basePrice ?? 0)
+  if (itemsV) for (const i of Object.values<any>(itemsV.data.items)) prices.set(i.id, i.lastLowPrice || i.avg24hPrice || i.basePrice || 0)
   const priceOf = (id: string) => prices.get(id) ?? 0
   // инъекторы (тип предмета в данных) — для отметок на картах
   const injectors = new Set<string>()

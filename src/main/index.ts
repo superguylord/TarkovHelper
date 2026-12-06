@@ -6,7 +6,7 @@ import { FLEA_LEVEL, dataMode } from '@shared/types'
 import { extrasBuild, initExtras } from '@extras'
 import { readJson, writeJson } from './store'
 import { detectGamePath } from './gamePath'
-import { fetchGameData, loadCached } from './tarkovData'
+import { fetchGameData, fetchPrices, loadCached } from './tarkovData'
 import { LogWatcher } from './logWatcher'
 import { ScreenshotWatcher } from './screenshotWatcher'
 import { scanPrice } from './priceScanner'
@@ -147,6 +147,29 @@ async function loadData(force = false): Promise<void> {
   } finally {
     loading = false
     pushLive()
+  }
+}
+
+// Цены барахолки tarkov.dev перепроверяет постоянно (каждый предмет — не реже раза в час),
+// поэтому между полными обновлениями отдельно подтягиваем только цены.
+const PRICES_EVERY = 10 * 60 * 1000
+let pricing = false
+async function refreshPrices(): Promise<void> {
+  const base = data
+  if (!base || loading || pricing || base.gameMode !== effectiveMode()) return
+  if (Date.now() - Math.max(base.fetchedAt, base.pricesAt ?? 0) < PRICES_EVERY - 60 * 1000) return
+  pricing = true
+  try {
+    const next = await fetchPrices(base)
+    if (data !== base) return // за это время данные обновились полностью — они свежее
+    data = next
+    live.dataStatus = `Цены обновлены ${new Date(next.pricesAt!).toLocaleTimeString('ru-RU')}`
+    send('data', publicData())
+    pushLive()
+  } catch (e) {
+    console.warn('цены не обновились:', e) // не страшно: попробуем при следующей проверке
+  } finally {
+    pricing = false
   }
 }
 
@@ -738,9 +761,13 @@ app.whenReady().then(() => {
   registerHotkeys()
   logs.start()
   shots.start()
-  setInterval(() => loadData(), 15 * 60 * 1000) // цены меняются — освежаем раз в час (см. stale)
+  setInterval(() => loadData(), 15 * 60 * 1000) // полное обновление данных — раз в час (см. stale)
   // карты в докладах сопоставляются с данными игры — поэтому первый запрос после загрузки данных
-  loadData().finally(refreshGoons)
+  loadData().finally(() => {
+    refreshGoons()
+    refreshPrices()
+  })
+  setInterval(refreshPrices, PRICES_EVERY) // цены барахолки — раз в 10 минут
   setInterval(refreshGoons, 5 * 60 * 1000) // доклады о Кочевниках — раз в 5 минут
 })
 

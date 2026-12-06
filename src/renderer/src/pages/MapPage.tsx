@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { AppState } from '../useAppState'
 import { MapView, type MapMarker, type MapPoi } from '../components/MapView'
 import { questsBlockedByMissing } from '../raidPlan'
+import { fleaPrice } from '../questLogic'
 import type { MapLock, MapLoot } from '@shared/types'
 import { QuestPage } from './QuestPage'
 import { buildMarkers, loadFaction, questsOnMap, type Faction } from '../mapMarkers'
@@ -124,8 +125,7 @@ export function MapPage({ s, nav }: { s: AppState; nav: Nav }) {
     if (!data || !map) return []
     const items = new Map(data.items.map((i) => [i.id, i]))
     const price = (id: string) => {
-      const it = items.get(id)
-      return it?.avg24hPrice ?? it?.lastLowPrice ?? null
+      return fleaPrice(items.get(id))
     }
     const out: MapPoi[] = []
     if (opts.keys) {

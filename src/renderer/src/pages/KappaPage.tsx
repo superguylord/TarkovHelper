@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { AppState } from '../useAppState'
 import { PROFILE_LABEL } from '@shared/types'
+import { fleaPrice } from '../questLogic'
 
 const marksWord = (n: number) =>
   n % 10 === 1 && n % 100 !== 11 ? 'отметку' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'отметки' : 'отметок'
@@ -26,7 +27,7 @@ export function KappaPage({ s }: { s: AppState }) {
   }
   const all = data.collector.items.map((k) => ({ ...k, item: items.get(k.id) }))
   const left = all.filter((k) => !isFound(k.id))
-  const price = (id: string) => items.get(id)?.avg24hPrice || items.get(id)?.lastLowPrice || 0
+  const price = (id: string) => fleaPrice(items.get(id)) ?? 0
 
   return (
     <div className="page kappa">

@@ -179,8 +179,10 @@ export interface Item {
   id: string
   name: string
   shortName: string
-  avg24hPrice: number | null
-  lastLowPrice: number | null
+  avg24hPrice: number | null // средняя цена на барахолке за сутки
+  lastLowPrice: number | null // самое дешёвое предложение на барахолке при последней проверке tarkov.dev
+  offers?: number // сколько было предложений при этой проверке
+  priceUpdated?: string // когда tarkov.dev проверял цену (ISO)
   basePrice: number
   width: number
   height: number
@@ -230,6 +232,7 @@ export interface HideoutStation {
 
 export interface GameData {
   fetchedAt: number
+  pricesAt?: number // когда отдельно обновлялись цены барахолки (между полными обновлениями)
   outdated?: boolean // кэш прошлой версии приложения — обновить при первой возможности
   gameMode: GameMode
   traders: TraderInfo[]
