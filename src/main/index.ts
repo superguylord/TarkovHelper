@@ -4,9 +4,9 @@ import { join } from 'node:path'
 import type { GameData, GameMode, GoonsState, LiveState, OverlayMode, Profile, Progress, Settings, TaskStatus, RebuildPlan } from '@shared/types'
 import { FLEA_LEVEL, dataMode } from '@shared/types'
 import { extrasBuild, initExtras } from '@extras'
-import { readJson, writeJson } from './store'
+import { pruneOldVersions, readJson, writeJson } from './store'
 import { detectGamePath } from './gamePath'
-import { fetchGameData, fetchPrices, loadCached } from './tarkovData'
+import { CACHE_VERSION, fetchGameData, fetchPrices, loadCached } from './tarkovData'
 import { LogWatcher } from './logWatcher'
 import { ScreenshotWatcher } from './screenshotWatcher'
 import { scanPrice } from './priceScanner'
@@ -700,6 +700,7 @@ if (!gotLock) app.quit()
 
 app.whenReady().then(() => {
   if (!gotLock) return
+  pruneOldVersions('gamedata', CACHE_VERSION) // кэши прошлых версий приложения — по 5 МБ каждый
   const defaults = defaultSettings()
   const saved = readJson<Partial<Settings>>('settings.json', {})
   // берём только известные поля — так из старых настроек пропадают удалённые функции (мини-карта)
