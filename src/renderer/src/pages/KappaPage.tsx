@@ -11,7 +11,6 @@ const rubShort = (n: number) =>
 /** Предметы для «Коллекционера» (Каппа): отмечайте найденные в рейде — у каждого персонажа свои отметки. */
 export function KappaPage({ s }: { s: AppState }) {
   const { data, progress, live } = s
-  const [query, setQuery] = useState('')
   const [confirmClear, setConfirmClear] = useState(false)
   const profile = live?.profile ?? 'pvp'
 
@@ -28,8 +27,6 @@ export function KappaPage({ s }: { s: AppState }) {
   const all = data.collector.items.map((k) => ({ ...k, item: items.get(k.id) }))
   const left = all.filter((k) => !isFound(k.id))
   const price = (id: string) => items.get(id)?.avg24hPrice || items.get(id)?.lastLowPrice || 0
-  const q = query.trim().toLowerCase()
-  const shown = all.filter((k) => !q || `${k.item?.name ?? ''} ${k.item?.shortName ?? ''}`.toLowerCase().includes(q))
 
   return (
     <div className="page kappa">
@@ -49,9 +46,8 @@ export function KappaPage({ s }: { s: AppState }) {
           <div style={{ width: `${((all.length - left.length) / Math.max(1, all.length)) * 100}%` }} />
         </div>
       </div>
-      <div className="toolbar">
-        <input className="search" placeholder="Поиск предмета" value={query} onChange={(e) => setQuery(e.target.value)} />
-        {!questDone && found.size > 0 && (
+      {!questDone && (
+        <div className="toolbar">
           <div className="kappa-clear">
             {confirmClear ? (
               <>
@@ -72,15 +68,15 @@ export function KappaPage({ s }: { s: AppState }) {
                 </button>
               </>
             ) : (
-              <button className="btn" onClick={() => setConfirmClear(true)} title="Снять отметки «найден» со всех предметов">
+              <button className="btn" disabled={found.size === 0} onClick={() => setConfirmClear(true)} title="Снять отметки «найден» со всех предметов">
                 Снять все отметки
               </button>
             )}
           </div>
-        )}
-      </div>
+        </div>
+      )}
       <div className="kappa-grid">
-        {shown.map((k) => (
+        {all.map((k) => (
           <button
             key={k.id}
             className={`kappa-item${isFound(k.id) ? ' found' : ''}`}
@@ -92,7 +88,6 @@ export function KappaPage({ s }: { s: AppState }) {
             {isFound(k.id) && <span className="kappa-check">✓</span>}
           </button>
         ))}
-        {shown.length === 0 && <div className="empty">Ничего не найдено.</div>}
       </div>
     </div>
   )
