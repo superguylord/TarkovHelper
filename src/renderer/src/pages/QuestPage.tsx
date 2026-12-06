@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GameData, MapStyle, Progress, Task } from '@shared/types'
 import { QuestDetails } from '../components/QuestDetails'
 import { MapView, type MapMarker } from '../components/MapView'
+import { PhotoStrip } from '../components/PhotoStrip'
 import { floorName, questGuide } from '../questGuide'
 
 interface Props {
@@ -96,6 +97,14 @@ export function QuestPage({ task, progress, data, style, map, onBack, onShowOnMa
                 ))}
               </ul>
               <div className="muted small">Факты EFT Wiki (CC BY-NC-SA), пересказ своими словами.</div>
+            </div>
+          )}
+
+          {task.photos && task.photos.length > 0 && (
+            <div className="qg-photos">
+              <div className="qg-tipsbox-title">Пример готовой сборки</div>
+              <PhotoStrip photos={task.photos} large />
+              <div className="muted small">Один из подходящих вариантов · фото с EFT Wiki, нажмите, чтобы открыть крупно.</div>
             </div>
           )}
 

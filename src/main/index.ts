@@ -80,6 +80,11 @@ function setTaskFor(p: Profile, id: string, status: TaskStatus): void {
   if (p === profile) {
     if (progress.tasks[id] === status) return
     const known = !!publicData()?.tasks.some((t) => t.id === id)
+    // квест выполнен — отметки его целей больше не нужны
+    if (status === 'completed') {
+      progress.tasks[id] = status
+      pruneDoneMarks(progress)
+    }
     setTask(id, status)
     // квест, которого не было в данных (новый, из своих данных), — окна должны получить его
     if (!known) send('data', publicData())
@@ -88,6 +93,7 @@ function setTaskFor(p: Profile, id: string, status: TaskStatus): void {
   const other = loadProgress(p)
   if (other.tasks[id] === status) return
   other.tasks[id] = status
+  if (status === 'completed') pruneDoneMarks(other)
   writeJson(progressFile(p), other)
 }
 
@@ -189,6 +195,26 @@ async function refreshGoons(): Promise<void> {
 }
 
 // ---------- прогресс ----------
+
+/**
+ * Отметки целей (галочки и счётчики) у выполненных квестов убираем, чтобы не копились навсегда.
+ * Отметки сюжета и прочие ключи не трогаем. Возвращает true, если что-то убрали.
+ */
+function pruneDoneMarks(pr: Progress): boolean {
+  const tasks = publicData()?.tasks
+  if (!tasks) return false
+  const owner = new Map<string, string>()
+  for (const t of tasks) for (const o of t.objectives) owner.set(o.id, t.id)
+  // у целей из своих данных номер вида «<квест>:<n>»
+  const isDone = (key: string) => pr.tasks[owner.get(key) ?? key.slice(0, Math.max(0, key.lastIndexOf(':')))] === 'completed'
+  const objectives = Object.fromEntries(Object.entries(pr.objectives).filter(([k]) => !isDone(k)))
+  const counts = Object.fromEntries(Object.entries(pr.objectiveCounts ?? {}).filter(([k]) => !isDone(k)))
+  const removed = Object.keys(pr.objectives).length - Object.keys(objectives).length + Object.keys(pr.objectiveCounts ?? {}).length - Object.keys(counts).length
+  if (!removed) return false
+  pr.objectives = objectives
+  pr.objectiveCounts = counts
+  return true
+}
 
 function setTask(id: string, status: TaskStatus | null): void {
   if (status) progress.tasks[id] = status
@@ -340,7 +366,9 @@ function markFlea(p: Profile): void {
 }
 
 function syncFromQuests(): void {
-  if (!raiseFromQuests()) return
+  const raised = raiseFromQuests()
+  const pruned = pruneDoneMarks(progress)
+  if (!raised && !pruned) return
   saveProgress()
   send('progress', progress)
 }
@@ -587,6 +615,12 @@ function registerIpc(): void {
     send('progress', progress)
     return progress
   })
+  ipcMain.handle('progress:kappa-clear', () => {
+    progress.kappaFound = []
+    saveProgress()
+    send('progress', progress)
+    return progress
+  })
   ipcMain.handle('progress:item-mark', (_e, name: string, mark: 'owned' | 'lost' | null) => {
     const owned = (progress.ownedItems ?? []).filter((n) => n !== name)
     const lost = (progress.lostItems ?? []).filter((n) => n !== name)
@@ -615,6 +649,7 @@ function registerIpc(): void {
       writeJson(plan.backup, progress)
       for (const u of plan.update) progress.tasks[u.id] = u.to
       raiseFromQuests()
+      pruneDoneMarks(progress)
       saveProgress()
       send('progress', progress)
     }

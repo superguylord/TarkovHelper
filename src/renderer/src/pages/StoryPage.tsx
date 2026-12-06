@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { StoryNode, StoryPhoto } from '@shared/types'
+import type { StoryNode } from '@shared/types'
+import { PhotoStrip } from '../components/PhotoStrip'
 import type { AppState } from '../useAppState'
 import { DECISIONS, ENDINGS, endingStatus, type EndingStatus } from '../storyEndings'
 
@@ -41,17 +42,6 @@ export function StoryPage({ s }: { s: AppState }) {
   const [ending, setEnding] = useState<string | null>(() => loadEnding(profile))
   useEffect(() => setEnding(loadEnding(profile)), [profile])
   const [selected, setSelected] = useState<string | null>(null) // открытая глава; null — маршрут
-  const [view, setView] = useState<{ photos: StoryPhoto[]; i: number } | null>(null) // открытое фото
-  useEffect(() => {
-    if (!view) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setView(null)
-      else if (e.key === 'ArrowRight') setView((v) => v && { ...v, i: (v.i + 1) % v.photos.length })
-      else if (e.key === 'ArrowLeft') setView((v) => v && { ...v, i: (v.i - 1 + v.photos.length) % v.photos.length })
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [view])
 
   useEffect(() => {
     let alive = true
@@ -136,24 +126,6 @@ export function StoryPage({ s }: { s: AppState }) {
 
   return (
     <div className="story">
-      {view && (
-        <div className="photo-view" onClick={() => setView(null)}>
-          <img src={view.photos[view.i].full} alt={view.photos[view.i].caption} referrerPolicy="no-referrer" />
-          <div className="photo-view-bar" onClick={(e) => e.stopPropagation()}>
-            {view.photos.length > 1 && (
-              <button onClick={() => setView({ ...view, i: (view.i - 1 + view.photos.length) % view.photos.length })}>←</button>
-            )}
-            <span>
-              {view.photos[view.i].caption} <span className="muted">· {view.i + 1} из {view.photos.length}</span>
-            </span>
-            {view.photos.length > 1 && <button onClick={() => setView({ ...view, i: (view.i + 1) % view.photos.length })}>→</button>}
-            <a href={view.photos[view.i].page} target="_blank" rel="noreferrer">
-              EFT Wiki ↗
-            </a>
-            <button onClick={() => setView(null)}>✕</button>
-          </div>
-        </div>
-      )}
       <aside className="story-side">
         <button className={selected ? 'story-route-link' : 'story-route-link active'} onClick={() => setSelected(null)}>
           Маршрут к концовке
@@ -201,22 +173,7 @@ export function StoryPage({ s }: { s: AppState }) {
                         {st.text.map((t, j) => (
                           <p key={j}>{t}</p>
                         ))}
-                        {st.photos && (
-                          <div className="story-photos">
-                            {st.photos.map((ph, j) => (
-                              <figure key={j} onClick={() => setView({ photos: st.photos!, i: j })} title={ph.caption || 'Открыть фото'}>
-                                <img
-                                  src={ph.thumb}
-                                  alt={ph.caption}
-                                  loading="lazy"
-                                  referrerPolicy="no-referrer" // с чужим Referer вики отдаёт заглушку вместо фото
-                                  onError={(e) => ((e.currentTarget.parentElement as HTMLElement).style.display = 'none')}
-                                />
-                                {ph.caption && <figcaption>{ph.caption}</figcaption>}
-                              </figure>
-                            ))}
-                          </div>
-                        )}
+                        {st.photos && <PhotoStrip photos={st.photos} />}
                       </li>
                     )
                   })}

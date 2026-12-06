@@ -9,6 +9,9 @@ const FILTERS: [Filter, string][] = [
   ['all', 'Все']
 ]
 
+const marksWord = (n: number) =>
+  n % 10 === 1 && n % 100 !== 11 ? 'отметку' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'отметки' : 'отметок'
+
 const rubShort = (n: number) =>
   n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace('.0', '')} млн ₽` : n >= 1000 ? `${Math.round(n / 1000)} тыс ₽` : `${Math.round(n)} ₽`
 
@@ -17,6 +20,7 @@ export function KappaPage({ s }: { s: AppState }) {
   const { data, progress, live } = s
   const [filter, setFilter] = useState<Filter>('left')
   const [query, setQuery] = useState('')
+  const [confirmClear, setConfirmClear] = useState(false)
   const profile = live?.profile ?? 'pvp'
 
   if (!data) return <div className="empty">Данные ещё загружаются…</div>
@@ -66,6 +70,33 @@ export function KappaPage({ s }: { s: AppState }) {
           ))}
         </div>
         <input className="search" placeholder="Поиск предмета" value={query} onChange={(e) => setQuery(e.target.value)} />
+        {!questDone && found.size > 0 && (
+          <div className="kappa-clear">
+            {confirmClear ? (
+              <>
+                <span className="small">
+                  Снять {found.size} {marksWord(found.size)} у персонажа «{PROFILE_LABEL[profile]}»?
+                </span>
+                <button
+                  className="btn btn-danger"
+                  onClick={() => {
+                    window.api.clearKappaFound()
+                    setConfirmClear(false)
+                  }}
+                >
+                  Снять
+                </button>
+                <button className="btn" onClick={() => setConfirmClear(false)}>
+                  Отмена
+                </button>
+              </>
+            ) : (
+              <button className="btn" onClick={() => setConfirmClear(true)} title="Снять отметки «найден» со всех предметов">
+                Снять все отметки
+              </button>
+            )}
+          </div>
+        )}
       </div>
       <div className="kappa-grid">
         {shown.map((k) => (

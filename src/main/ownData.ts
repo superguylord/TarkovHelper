@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { GameData, StoryNode, StoryStep, Task } from '@shared/types'
+import type { GameData, StoryNode, StoryStep, Task, WikiPhoto } from '@shared/types'
 
 // Свой набор данных о квестах (resources/data/wiki-quests.json): квесты, которых ещё нет в данных
 // tarkov.dev (сезон KORD BREACH, новые квесты обновлений), требования и главы сюжета. Собран из фактов
@@ -85,6 +85,7 @@ function toTask(q: WikiQuest, data: GameData, idOfName: (name: string) => string
     objectives,
     ...(q.season ? { season: q.season } : {}),
     ...(tips()[id] ? { tips: tips()[id] } : {}),
+    ...(questPhotos()[id] ? { photos: questPhotos()[id] } : {}),
     source: 'wiki'
   }
 }
@@ -126,9 +127,25 @@ function tips(): Record<string, string[]> {
 }
 
 /** Подсказки к квестам (по номеру квеста) — квестам из данных tarkov.dev. */
+let photosCache: Record<string, WikiPhoto[]> | null = null
+function questPhotos(): Record<string, WikiPhoto[]> {
+  if (photosCache) return photosCache
+  try {
+    photosCache = (JSON.parse(readFileSync(join(dataDir(), 'quest-photos.json'), 'utf8')).photos ?? {}) as Record<string, WikiPhoto[]>
+  } catch {
+    photosCache = {}
+  }
+  return photosCache
+}
+
+/** Подсказки и фото (пример сборки «Оружейника») — квестам из данных tarkov.dev. */
 export function applyTips(data: GameData): void {
   const all = tips()
-  for (const t of data.tasks) if (all[t.id]) t.tips = all[t.id]
+  const photos = questPhotos()
+  for (const t of data.tasks) {
+    if (all[t.id]) t.tips = all[t.id]
+    if (photos[t.id]) t.photos = photos[t.id]
+  }
 }
 
 /** Требования лояльности из своих данных — квестам tarkov.dev, где их нет (по номеру квеста). */

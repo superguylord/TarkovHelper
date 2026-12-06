@@ -87,11 +87,11 @@ export interface StoryNode {
 export interface StoryStep {
   title: string
   text: string[]
-  photos?: StoryPhoto[]
+  photos?: WikiPhoto[]
 }
 
-/** Фото места со страницы главы на EFT Wiki: картинка грузится из вики, в приложение не входит. */
-export interface StoryPhoto {
+/** Фото со страницы EFT Wiki (места в главах сюжета, сборки «Оружейника»): грузится из вики, в приложение не входит. */
+export interface WikiPhoto {
   thumb: string // превью ~480 px
   full: string // для просмотра, до 1600 px
   caption: string
@@ -172,6 +172,7 @@ export interface Task {
   season?: string // сезонный квест (например, KORD BREACH) — из своих данных, статус по логам
   source?: 'wiki' // квест из своих данных (по фактам EFT Wiki) — в данных tarkov.dev его ещё нет
   tips?: string[] // свои подсказки к квесту (факты EFT Wiki своими словами)
+  photos?: WikiPhoto[] // фото с вики (пример сборки «Оружейника»)
 }
 
 export interface Item {
@@ -357,6 +358,7 @@ export interface Api {
   setStoryChoice(key: string, value: string | null): Promise<Progress>
   setItemMark(name: string, mark: 'owned' | 'lost' | null): Promise<Progress>
   setKappaFound(itemId: string, found: boolean): Promise<Progress>
+  clearKappaFound(): Promise<Progress> // снять все отметки «Каппы» у персонажа
   setQuestNote(taskId: string, text: string): Promise<Progress>
   getLive(): Promise<LiveState>
   setCurrentMap(map: string | null): Promise<void>

@@ -23,6 +23,7 @@ const api: Api = {
   setStoryChoice: (key, value) => ipcRenderer.invoke('progress:story-choice', key, value),
   setItemMark: (name, mark) => ipcRenderer.invoke('progress:item-mark', name, mark),
   setKappaFound: (id, found) => ipcRenderer.invoke('progress:kappa', id, found),
+  clearKappaFound: () => ipcRenderer.invoke('progress:kappa-clear'),
   setQuestNote: (id, text) => ipcRenderer.invoke('progress:note', id, text),
   getLive: () => ipcRenderer.invoke('live:get'),
   setCurrentMap: (map) => ipcRenderer.invoke('live:map', map),
