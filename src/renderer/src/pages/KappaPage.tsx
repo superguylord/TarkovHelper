@@ -37,9 +37,9 @@ function KappaTip(p: { id: string; rect: DOMRect; name: string; price: number; f
         <>
           <div className="kappa-tip-title">Где искать</div>
           <div>
-            Россыпью — {sum.spots} {spotsWord(sum.spots)} на картах
+            На земле — {sum.spots} {spotsWord(sum.spots)} на картах
           </div>
-          <div className="kappa-tip-src">Предмет новее данных о шансах: известны только точки россыпи (tarkov.dev), про контейнеры данных нет</div>
+          <div className="kappa-tip-src">Предмет новее данных о шансах: известны только точки на земле (tarkov.dev), про контейнеры данных нет</div>
         </>
       ) : (
         <>

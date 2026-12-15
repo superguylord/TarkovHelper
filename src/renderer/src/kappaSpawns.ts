@@ -1,6 +1,6 @@
 import type { KappaSpawns } from '@shared/types'
 
-// Где обычно лежат предметы Каппы: россыпью или в каких контейнерах, и какая доля находок на каждый источник.
+// Где обычно лежат предметы Каппы: на земле или в каких контейнерах, и какая доля находок на каждый источник.
 
 let loading: Promise<KappaSpawns | null> | null = null
 /** Файл читается один раз за запуск окна — он нужен только вкладке «Каппа». */
@@ -10,7 +10,7 @@ export interface SpawnSummary {
   kind: 'chance' | 'spots' | 'none'
   top: { name: string; share: number }[] // три самых частых источника, доля находок 0…1
   sure: string[] // источники, где предмет есть всегда (100%)
-  spots: number // для предметов новее данных о шансах: точек россыпи на картах
+  spots: number // для предметов новее данных о шансах: точек на земле на картах
 }
 
 export function spawnSummary(id: string, sp: KappaSpawns): SpawnSummary {
