@@ -14,6 +14,7 @@ const api: Api = {
   setHideoutLevel: (id, level) => ipcRenderer.invoke('progress:hideout', id, level),
   setTraderLevel: (trader, level) => ipcRenderer.invoke('progress:trader', trader, level),
   getStory: () => ipcRenderer.invoke('story:get'),
+  getKappaSpawns: () => ipcRenderer.invoke('kappa:spawns'),
   getGoons: () => ipcRenderer.invoke('goons:get'),
   getUpdate: () => ipcRenderer.invoke('update:get'),
   checkUpdate: () => ipcRenderer.invoke('update:check'),

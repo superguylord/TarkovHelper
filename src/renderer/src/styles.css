@@ -807,6 +807,22 @@ input:focus, select:focus { border-color: var(--brass); }
 .kappa-check {
   position: absolute; top: 4px; right: 6px; color: var(--green); font-weight: 700; font-size: 15px;
 }
+/* подсказка у плитки: где предмет чаще всего спавнится */
+.kappa-tip {
+  position: fixed; z-index: 60; width: 330px; padding: 10px 12px; pointer-events: none;
+  background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); font-size: 12.5px; line-height: 1.4;
+}
+.kappa-tip p { margin: 6px 0 0; }
+.kappa-tip-name { font-weight: 600; font-size: 13.5px; }
+.kappa-tip-title { margin: 8px 0 4px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--brass); }
+.kappa-tip-list { margin: 0; padding-left: 18px; }
+.kappa-tip-list li { margin: 3px 0; }
+.kappa-tip-list li > span { display: inline-block; width: calc(100% - 52px); vertical-align: top; }
+.kappa-tip-list li small { display: block; color: var(--text-dim); font-size: 11px; }
+.kappa-tip-list b { display: inline-block; width: 52px; text-align: right; color: var(--brass-strong); }
+.kappa-tip-sure { margin-top: 6px; color: var(--green); font-weight: 600; }
+.kappa-tip-src { margin-top: 6px; color: var(--text-dim); font-size: 11px; }
 
 /* ---------- свой гайд к квесту ---------- */
 .qg-links { margin-left: auto; display: flex; align-items: center; gap: 14px; font-size: 13px; }

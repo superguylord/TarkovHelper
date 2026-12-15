@@ -11,7 +11,7 @@ import { LogWatcher } from './logWatcher'
 import { ScreenshotWatcher } from './screenshotWatcher'
 import { scanPrice } from './priceScanner'
 import { searchItems } from './priceMatch'
-import { applyTips, applyWikiRequirements, extraTasks, storyNodes } from './ownData'
+import { applyTips, applyWikiRequirements, extraTasks, kappaSpawns, storyNodes } from './ownData'
 import { fetchGoons, toState } from './goons'
 import { initUpdater } from './updater'
 
@@ -608,6 +608,7 @@ function registerIpc(): void {
     return progress
   })
   ipcMain.handle('story:get', () => storyNodes())
+  ipcMain.handle('kappa:spawns', () => kappaSpawns())
   ipcMain.handle('progress:import', () => {
     // у каждого персонажа свои квесты: в текущего — в память, остальным — в их файлы
     const { byProfile, lastTs } = logs.importAll()

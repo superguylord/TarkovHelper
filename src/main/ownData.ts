@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { GameData, StoryNode, StoryStep, Task, WikiPhoto } from '@shared/types'
+import type { GameData, KappaSpawns, StoryNode, StoryStep, Task, WikiPhoto } from '@shared/types'
 
 // Свой набор данных о квестах (resources/data/wiki-quests.json): квесты, которых ещё нет в данных
 // tarkov.dev (сезон KORD BREACH, новые квесты обновлений), требования и главы сюжета. Собран из фактов
@@ -128,6 +128,15 @@ function tips(): Record<string, string[]> {
 
 /** Подсказки к квестам (по номеру квеста) — квестам из данных tarkov.dev. */
 let photosCache: Record<string, WikiPhoto[]> | null = null
+/** Где спавнятся предметы Каппы. Не кэшируем: файл нужен только вкладке «Каппа», и она держит его у себя. */
+export function kappaSpawns(): KappaSpawns | null {
+  try {
+    return JSON.parse(readFileSync(join(dataDir(), 'kappa-spawns.json'), 'utf8')) as KappaSpawns
+  } catch {
+    return null
+  }
+}
+
 function questPhotos(): Record<string, WikiPhoto[]> {
   if (photosCache) return photosCache
   try {

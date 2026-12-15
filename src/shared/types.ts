@@ -91,6 +91,19 @@ export interface StoryStep {
 }
 
 /** Фото со страницы EFT Wiki (места в главах сюжета, сборки «Оружейника»): грузится из вики, в приложение не входит. */
+/**
+ * Где спавнятся предметы «Коллекционера» (resources/data/kappa-spawns.json), точки сведены в клетки 30×30 м.
+ * items: [карта, x, y, z, шанс за рейд в десятитысячных, контейнер (номер в containers) или -1 — россыпью];
+ * noChance — предметы новее данных о шансах: [карта, x, y, z, сколько точек спавна]. Карта — номер в maps.
+ */
+export interface KappaSpawns {
+  dataDate: string
+  maps: string[] // normalizedName
+  containers: string[]
+  items: Record<string, [number, number, number, number, number, number][]>
+  noChance: Record<string, [number, number, number, number, number][]>
+}
+
 export interface WikiPhoto {
   thumb: string // превью ~480 px
   full: string // для просмотра, до 1600 px
@@ -352,6 +365,7 @@ export interface Api {
   setHideoutLevel(stationId: string, level: number): Promise<Progress>
   setTraderLevel(trader: string, level: number): Promise<Progress>
   getStory(): Promise<StoryNode[]>
+  getKappaSpawns(): Promise<KappaSpawns | null>
   getGoons(): Promise<GoonsState>
   getUpdate(): Promise<UpdateState>
   checkUpdate(): Promise<void>
