@@ -1,7 +1,7 @@
-// Где спавнятся предметы «Коллекционера» (Каппа): точки и шанс за рейд.
-// Шансы — из дампов лута проекта SPT (сколько раз точка или контейнер были с лутом и с каким весом там
-// каждый предмет), позиции контейнеров — из данных карт tarkov.dev. В итоговый файл попадают только числа
-// (карта, координаты, шанс, тип контейнера) для предметов Каппы.
+// Где обычно лежат предметы «Коллекционера» (Каппа): россыпью или в каких контейнерах (спортивные сумки,
+// куртки, сейфы…) и какая доля находок приходится на каждый источник.
+// Шансы — из дампов лута проекта SPT: как часто точка россыпи или контейнер бывают с лутом и с каким весом
+// там выпадает каждый предмет. В итоговый файл попадают только посчитанные числа для предметов Каппы.
 //
 //   node scripts/data/kappa-spawns.mjs <папка для скачанного> [resources/data/kappa-spawns.json]
 //
@@ -21,26 +21,34 @@ const SPT_REPO = 'sp-tarkov/server-csharp'
 const SPT_PATH = 'Libraries/SPTarkov.Server.Assets/SPT_Data/database/locations'
 const SPT_RAW = `https://raw.githubusercontent.com/${SPT_REPO}/main/${SPT_PATH}`
 const SPT_LFS = 'https://lfs.sp-tushonka.com/sp-tushonka/server-csharp/objects/batch'
-// карты SPT → normalizedName tarkov.dev (ночной завод и Ground Zero 21+ — те же места, их не считаем)
-const MAPS = {
-  bigmap: 'customs',
-  factory4_day: 'factory',
-  interchange: 'interchange',
-  laboratory: 'the-lab',
-  labyrinth: 'the-labyrinth',
-  lighthouse: 'lighthouse',
-  rezervbase: 'reserve',
-  sandbox: 'ground-zero',
-  shoreline: 'shoreline',
-  tarkovstreets: 'streets-of-tarkov',
-  woods: 'woods'
-}
-const MIN_CHANCE = 2 // в десятитысячных: клетки реже 0,02% за рейд не храним
-// соседние точки сводим в клетки 30×30 м (и по 3 м высоты — этажи не смешиваются); шанс клетки = 1 − Π(1 − шанс точки)
-const CELL = 30
-const CELL_H = 3
-// карты tarkov.dev, которые не берём: это те же места, что и основные карты
+// карты SPT (ночной завод и Ground Zero 21+ — те же места, их не считаем)
+const MAPS = ['bigmap', 'factory4_day', 'interchange', 'laboratory', 'labyrinth', 'lighthouse', 'rezervbase', 'sandbox', 'shoreline', 'tarkovstreets', 'woods']
+// варианты карт tarkov.dev, которые не считаем (для предметов новее данных SPT)
 const VARIANTS = new Set(['night-factory', 'the-lab-dark', 'ground-zero-21', 'ground-zero-tutorial', 'infected-factory', 'infected-lab'])
+const LOOSE = 'Россыпью'
+const OTHER = 'Другие контейнеры'
+// названия контейнеров во множественном числе — так читается «где искать»
+const PLURAL = {
+  Куртка: 'Куртки',
+  'Спортивная сумка': 'Спортивные сумки',
+  Сейф: 'Сейфы',
+  'Банковский сейф': 'Банковские сейфы',
+  'Выдвижной ящик': 'Выдвижные ящики',
+  'Ящик для инструментов': 'Ящики для инструментов',
+  'Оружейный кофр': 'Оружейные кофры',
+  'Большой оружейный кофр': 'Большие оружейные кофры',
+  'Черный оружейный ящик': 'Чёрные оружейные ящики',
+  'Зеленый оружейный ящик': 'Зелёные оружейные ящики',
+  'Ящик техснабжения': 'Ящики техснабжения',
+  'Ящик с продовольствием': 'Ящики с продовольствием',
+  'Закопанный ящик': 'Закопанные ящики',
+  'Закопанная бочка': 'Закопанные бочки',
+  'Пластиковый чемодан': 'Пластиковые чемоданы',
+  'Труп бойца ЧВК': 'Трупы ЧВК',
+  'Труп дикого': 'Трупы диких',
+  'Труп гражданского': 'Трупы гражданских'
+}
+const SURE = 0.995 // предмет в этом контейнере или точке почти всегда — считаем «100%»
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 async function get(url, init) {
@@ -93,34 +101,28 @@ const idOf = (x) => (typeof x === 'string' ? x : String(x?.id ?? ''))
 const kappa = new Set(collector.objectives.filter((o) => o.type === 'giveItem' && o.items?.length).map((o) => idOf(o.items[0])))
 const mapsDev = Object.values((await tarkovDev('maps')).data.maps)
 const mapsRu = (await tarkovDev('maps_ru')).data
+const containerName = (tpl) => {
+  const ru = mapsRu[`${tpl} Name`]
+  return ru ? (PLURAL[ru] ?? ru) : OTHER
+}
 
 // дата последнего обновления данных лута в SPT — для подписи
 const commit = await (await get(`https://api.github.com/repos/${SPT_REPO}/commits?path=${SPT_PATH}/woods/looseLoot.json&per_page=1`)).json()
 const dataDate = commit[0]?.commit?.committer?.date?.slice(0, 10) ?? ''
 
-const containers = [] // типы контейнеров, в которых есть предметы Каппы: [{ id, name }]
-const containerIdx = new Map()
-const mapNames = Object.values(MAPS)
-// клетки: id → ключ клетки → { m, точки (для средней позиции), шанс «ни разу» и вклад каждого источника }
-const cells = {}
-const add = (id, m, p, chance, c) => {
+// id → источник → сколько раз в среднем предмет выпадает за рейд (если пройти по разу каждую карту)
+const finds = {}
+const sure = {} // id → источники, где он бывает почти всегда
+const add = (id, src, chance) => {
   if (!(chance > 0)) return
-  const key = `${m}|${Math.floor(p.x / CELL)}|${Math.floor(p.z / CELL)}|${Math.floor(p.y / CELL_H)}`
-  const all = (cells[id] ??= new Map())
-  const cell = all.get(key) ?? { m, w: 0, x: 0, y: 0, z: 0, none: 1, src: new Map() }
-  cell.w += chance
-  cell.x += p.x * chance
-  cell.y += p.y * chance
-  cell.z += p.z * chance
-  cell.none *= 1 - Math.min(1, chance)
-  cell.src.set(c, (cell.src.get(c) ?? 0) + chance)
-  all.set(key, cell)
+  const m = (finds[id] ??= new Map())
+  m.set(src, (m.get(src) ?? 0) + chance)
+  if (chance >= SURE) (sure[id] ??= new Set()).add(src)
 }
 
-for (const [spt, dev] of Object.entries(MAPS)) {
-  const m = mapNames.indexOf(dev)
+for (const map of MAPS) {
   // россыпь: шанс предмета в точке = как часто точка с лутом × доля веса предмета среди её вариантов
-  const loose = await sptLoose(spt)
+  const loose = await sptLoose(map)
   for (const sp of [...loose.spawnpoints, ...(loose.spawnpointsForced ?? [])]) {
     const t = sp.template
     const dist = sp.itemDistribution ?? []
@@ -129,99 +131,66 @@ for (const [spt, dev] of Object.entries(MAPS)) {
       const sum = dist.reduce((s, d) => s + d.relativeProbability, 0)
       for (const d of dist) {
         const tpl = tplOf.get(d.composedKey.key)
-        if (kappa.has(tpl)) add(tpl, m, t.Position, (sp.probability * d.relativeProbability) / sum, -1)
+        if (kappa.has(tpl)) add(tpl, LOOSE, (sp.probability * d.relativeProbability) / sum)
       }
     } else {
       const root = t.Items.find((x) => x._id === t.Root) ?? t.Items[0]
-      if (kappa.has(root?._tpl)) add(root._tpl, m, t.Position, sp.probability, -1)
+      if (kappa.has(root?._tpl)) add(root._tpl, LOOSE, sp.probability)
     }
   }
 
-  // контейнеры: шанс предмета = как часто контейнер такого типа с лутом × шанс, что он выпадет среди его предметов
-  const loot = await sptFile(spt, 'staticLoot.json')
-  const inst = (await sptFile(spt, 'staticContainers.json')).staticContainers ?? []
-  const probOf = new Map()
+  // контейнеры: шанс предмета = как часто контейнер с лутом × шанс, что он окажется среди его предметов
+  const loot = await sptFile(map, 'staticLoot.json')
+  const inst = (await sptFile(map, 'staticContainers.json')).staticContainers ?? []
   for (const c of inst) {
     const tpl = c.template?.Items?.[0]?._tpl
-    if (!tpl) continue
-    const a = probOf.get(tpl) ?? []
-    a.push(c.probability)
-    probOf.set(tpl, a)
-  }
-  const avgAll = inst.reduce((s, c) => s + c.probability, 0) / Math.max(1, inst.length)
-  const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length
-  const devMap = mapsDev.find((x) => x.normalizedName === dev)
-  for (const c of devMap?.lootContainers ?? []) {
-    const l = loot[c.lootContainer]
+    const l = loot[tpl]
     if (!l?.itemDistribution?.length) continue
     const sum = l.itemDistribution.reduce((s, d) => s + d.relativeProbability, 0)
     const cnt = l.itemcountDistribution ?? []
     const cntSum = cnt.reduce((s, d) => s + d.relativeProbability, 0)
     const avgCount = cntSum ? cnt.reduce((s, d) => s + d.count * d.relativeProbability, 0) / cntSum : 1
-    const pc = probOf.has(c.lootContainer) ? mean(probOf.get(c.lootContainer)) : avgAll
     for (const d of l.itemDistribution) {
-      if (!kappa.has(d.tpl)) continue
-      if (!containerIdx.has(c.lootContainer)) {
-        containerIdx.set(c.lootContainer, containers.length)
-        containers.push({ id: c.lootContainer, name: mapsRu[`${c.lootContainer} Name`] ?? c.lootContainer })
-      }
-      add(d.tpl, m, c.position, pc * (1 - Math.pow(1 - d.relativeProbability / sum, avgCount)), containerIdx.get(c.lootContainer))
+      if (kappa.has(d.tpl)) add(d.tpl, containerName(tpl), c.probability * (1 - Math.pow(1 - d.relativeProbability / sum, avgCount)))
     }
   }
-  console.log(dev, 'готово')
+  console.log(map, 'готово')
 }
 
-// клетки → [карта, x, y, z, шанс в десятитысячных, главный источник: контейнер или -1 (россыпью)]
+// источники → номера в общем списке; у предмета — [номер, находок за рейд], от частого к редкому
+const sources = []
+const srcIdx = (name) => {
+  if (!sources.includes(name)) sources.push(name)
+  return sources.indexOf(name)
+}
 const items = {}
-for (const [id, all] of Object.entries(cells)) {
-  const list = []
-  for (const c of all.values()) {
-    const v = Math.round((1 - c.none) * 10000)
-    if (v < MIN_CHANCE) continue
-    const src = [...c.src].sort((a, b) => b[1] - a[1])[0][0]
-    list.push([c.m, Math.round(c.x / c.w), Math.round(c.y / c.w), Math.round(c.z / c.w), v, src])
-  }
-  if (list.length) items[id] = list.sort((a, b) => b[4] - a[4])
+for (const [id, m] of Object.entries(finds)) {
+  items[id] = [...m].sort((a, b) => b[1] - a[1]).map(([name, v]) => [srcIdx(name), Number(v.toPrecision(3))])
 }
+const sureOut = Object.fromEntries(Object.entries(sure).map(([id, s]) => [id, [...s].map(srcIdx)]))
 
-// предметы новее данных SPT: у tarkov.dev есть точки россыпи, но без шансов — сводим в те же клетки и считаем точки
+// предметы новее данных SPT: у tarkov.dev есть точки россыпи на картах, но без шансов — только их число
 const noChance = {}
 for (const id of kappa) {
   if (items[id]) continue
-  const byCell = new Map()
-  for (const mp of mapsDev) {
-    if (VARIANTS.has(mp.normalizedName)) continue
-    for (const l of mp.lootLoose ?? []) {
-      if (!l.items.includes(id)) continue
-      if (!mapNames.includes(mp.normalizedName)) mapNames.push(mp.normalizedName)
-      const m = mapNames.indexOf(mp.normalizedName)
-      const p = l.position
-      const key = `${m}|${Math.floor(p.x / CELL)}|${Math.floor(p.z / CELL)}|${Math.floor(p.y / CELL_H)}`
-      const c = byCell.get(key) ?? { m, x: 0, y: 0, z: 0, n: 0 }
-      c.x += p.x
-      c.y += p.y
-      c.z += p.z
-      c.n++
-      byCell.set(key, c)
-    }
-  }
-  if (byCell.size)
-    noChance[id] = [...byCell.values()].map((c) => [c.m, Math.round(c.x / c.n), Math.round(c.y / c.n), Math.round(c.z / c.n), c.n])
+  let n = 0
+  for (const mp of mapsDev) if (!VARIANTS.has(mp.normalizedName)) for (const l of mp.lootLoose ?? []) if (l.items.includes(id)) n++
+  if (n) noChance[id] = n
 }
 
 const out = {
-  source: `Шансы — дампы лута SPT (github.com/${SPT_REPO}, данные от ${dataDate}); позиции контейнеров и точки новых предметов — tarkov.dev`,
+  source: `Дампы лута SPT (github.com/${SPT_REPO}, данные от ${dataDate}); точки новых предметов — tarkov.dev`,
   note:
-    'Только числа для предметов «Коллекционера», сведённые в клетки 30×30 м: items — [карта, x, y, z, шанс за рейд в десятитысячных, ' +
-    'главный источник: номер контейнера или -1 — россыпью]; noChance — предметы новее данных SPT: [карта, x, y, z, сколько точек].',
+    'Только числа для предметов «Коллекционера»: items — [номер источника в sources, сколько раз в среднем выпадает за рейд, ' +
+    'если пройти по разу каждую карту]; sure — источники с гарантированным спавном; noChance — предметы новее данных SPT: ' +
+    'сколько точек россыпи у них на картах tarkov.dev.',
   dataDate,
   builtAt: new Date().toISOString().slice(0, 10),
-  maps: mapNames,
-  containers: containers.map((c) => c.name),
+  sources,
   items,
+  sure: sureOut,
   noChance
 }
 writeFileSync(outFile, JSON.stringify(out))
-const n = Object.values(items).reduce((s, a) => s + a.length, 0)
-console.log(`с шансами: ${Object.keys(items).length} из ${kappa.size} (клеток ${n}); только точки: ${Object.keys(noChance).length}; файл ${outFile}`)
-console.log('без данных:', [...kappa].filter((id) => !items[id] && !noChance[id]).join(', ') || 'нет')
+console.log(`с шансами: ${Object.keys(items).length} из ${kappa.size}; только точки: ${Object.keys(noChance).length}; источники: ${sources.join(', ')}`)
+console.log('без данных:', [...kappa].filter((id) => !items[id] && !noChance[id]).length)

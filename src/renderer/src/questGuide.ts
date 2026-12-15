@@ -112,23 +112,6 @@ export function questGuide(task: Task, data: GameData): QuestGuideData {
   return { requires, keys, maps: usedMaps, steps }
 }
 
-/**
- * Короткое имя места для сводок: «Общага, 3 этаж», «Лесопилка» или '' — далеко от подписанных районов.
- * Точка вне зданий относится к району с ближайшей подписью (в пределах radius метров).
- */
-export function placeOf(map: MapInfo, p: Point3, radius = LABEL_AROUND): string {
-  const f = floorOf(map, p)
-  // «Складской бункер, бункеры» — этаж уже в названии здания, второй раз не пишем
-  if (f?.building) return f.building.toLowerCase().includes(f.floor.toLowerCase().slice(0, 5)) ? f.building : `${f.building}, ${f.floor.toLowerCase()}`
-  let best: { text: string; d: number } | null = null
-  for (const l of map.labels ?? []) {
-    const d = dist(l, p)
-    if (d < radius && (!best || d < best.d)) best = { text: l.text, d }
-  }
-  if (!best) return f ? f.floor : ''
-  return f ? `${best.text}, ${f.floor.toLowerCase()}` : best.text
-}
-
 /** Этаж, на котором стоит точка (для переключения этажа на мини-карте). */
 export function floorName(map: MapInfo, p: Point3): string | null {
   return floorOf(map, p)?.floor ?? null

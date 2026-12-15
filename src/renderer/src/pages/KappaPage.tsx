@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import type { AppState } from '../useAppState'
-import { PROFILE_LABEL, type GameData, type KappaSpawns } from '@shared/types'
+import { PROFILE_LABEL, type KappaSpawns } from '@shared/types'
 import { fleaPrice } from '../questLogic'
 import { loadKappaSpawns, pct, spawnSummary } from '../kappaSpawns'
 
@@ -15,49 +15,47 @@ const spotsWord = (n: number) =>
 const MONTHS = ['янв.', 'февр.', 'марта', 'апр.', 'мая', 'июня', 'июля', 'авг.', 'сент.', 'окт.', 'нояб.', 'дек.']
 const monthYear = (iso: string) => (iso ? `${MONTHS[Number(iso.slice(5, 7)) - 1] ?? ''} ${iso.slice(0, 4)}` : '')
 
-const TIP_W = 330
+const TIP_W = 280
 
 /** Подсказка у плитки: цена и три места, где предмет чаще всего спавнится (и есть ли 100%). */
-function KappaTip(p: { id: string; rect: DOMRect; name: string; price: number; found: boolean; sp: KappaSpawns | null; data: GameData }) {
-  const sum = p.sp ? spawnSummary(p.id, p.sp, p.data) : null
-  const below = p.rect.bottom + 250 < window.innerHeight
+function KappaTip(p: { id: string; rect: DOMRect; name: string; price: number; found: boolean; sp: KappaSpawns | null }) {
+  const sum = p.sp ? spawnSummary(p.id, p.sp) : null
+  const below = p.rect.bottom + 220 < window.innerHeight
   const style: CSSProperties = {
     left: Math.max(8, Math.min(p.rect.left, window.innerWidth - TIP_W - 8)),
     ...(below ? { top: p.rect.bottom + 6 } : { bottom: window.innerHeight - p.rect.top + 6 })
   }
-  const sure = [...new Set((sum?.sure ?? []).map((x) => `${x.map}${x.place ? ` · ${x.place}` : ''}`))]
   return (
     <div className="kappa-tip" style={style}>
       <div className="kappa-tip-name">{p.name}</div>
       {p.price > 0 && <div className="muted small">На барахолке ~{rubShort(p.price)}</div>}
       {!sum ? (
-        <p className="muted small">Загружаю места спавна…</p>
+        <p className="muted small">Загружаю, где искать…</p>
       ) : sum.kind === 'none' ? (
-        <p className="muted small">Данных о спавне нет: предмет новее данных о шансах, а точек спавна на картах для него не найдено.</p>
+        <p className="muted small">Где искать — данных нет: предмет новее данных о спавне.</p>
+      ) : sum.kind === 'spots' ? (
+        <>
+          <div className="kappa-tip-title">Где искать</div>
+          <div>
+            Россыпью — {sum.spots} {spotsWord(sum.spots)} на картах
+          </div>
+          <div className="kappa-tip-src">Предмет новее данных о шансах: известны только точки россыпи (tarkov.dev), про контейнеры данных нет</div>
+        </>
       ) : (
         <>
-          <div className="kappa-tip-title">{sum.kind === 'chance' ? 'Где чаще всего · шанс за рейд' : 'Где встречается · точек спавна'}</div>
+          <div className="kappa-tip-title">Где чаще всего находят</div>
           <ol className="kappa-tip-list">
-            {sum.top.map((x, i) => (
-              <li key={i}>
-                <span>
-                  {x.place ? `${x.map} · ${x.place}` : x.map}
-                  {x.source && <small>{x.source}</small>}
-                </span>
-                <b>{x.chance != null ? pct(x.chance) : `${x.spots} ${spotsWord(x.spots)}`}</b>
+            {sum.top.map((x) => (
+              <li key={x.name}>
+                <span>{x.name}</span>
+                <b>{sum.top.length === 1 ? 'только' : pct(x.share)}</b>
               </li>
             ))}
           </ol>
-          {sum.kind === 'chance' && (
-            <div className={sure.length ? 'kappa-tip-sure' : 'muted small'}>
-              {sure.length ? `100%: ${sure.join('; ')}` : 'Гарантированного спавна (100%) нет'}
-            </div>
-          )}
-          <div className="kappa-tip-src">
-            {sum.kind === 'chance'
-              ? `Шансы — по дампам лута SPT (${monthYear(p.sp!.dataDate)}), Ледокола и Терминала в них нет`
-              : 'Предмет новее данных о шансах — места по точкам спавна tarkov.dev'}
+          <div className={sum.sure.length ? 'kappa-tip-sure' : 'muted small'}>
+            {sum.sure.length ? `Всегда (100%): ${sum.sure.join(', ')}` : 'Гарантированно (100%) нигде не лежит'}
           </div>
+          <div className="kappa-tip-src">Доля находок по дампам лута SPT ({monthYear(p.sp!.dataDate)})</div>
         </>
       )}
       <div className="kappa-tip-src">{p.found ? 'Найден — нажмите, чтобы снять отметку' : 'Нажмите, когда найдёте в рейде'}</div>
@@ -160,7 +158,6 @@ export function KappaPage({ s }: { s: AppState }) {
           price={price(hover.id)}
           found={isFound(hover.id)}
           sp={spawns}
-          data={data}
         />
       )}
     </div>

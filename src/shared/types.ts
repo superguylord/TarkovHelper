@@ -92,16 +92,16 @@ export interface StoryStep {
 
 /** Фото со страницы EFT Wiki (места в главах сюжета, сборки «Оружейника»): грузится из вики, в приложение не входит. */
 /**
- * Где спавнятся предметы «Коллекционера» (resources/data/kappa-spawns.json), точки сведены в клетки 30×30 м.
- * items: [карта, x, y, z, шанс за рейд в десятитысячных, контейнер (номер в containers) или -1 — россыпью];
- * noChance — предметы новее данных о шансах: [карта, x, y, z, сколько точек спавна]. Карта — номер в maps.
+ * Где обычно лежат предметы «Коллекционера» (resources/data/kappa-spawns.json): россыпью или в каких контейнерах.
+ * items: [номер источника в sources, сколько раз в среднем выпадает за рейд], от частого к редкому;
+ * sure — источники с гарантированным спавном; noChance — предметы новее данных о шансах: сколько у них точек россыпи на картах.
  */
 export interface KappaSpawns {
   dataDate: string
-  maps: string[] // normalizedName
-  containers: string[]
-  items: Record<string, [number, number, number, number, number, number][]>
-  noChance: Record<string, [number, number, number, number, number][]>
+  sources: string[] // «Россыпью», «Спортивные сумки», «Куртки»…
+  items: Record<string, [number, number][]>
+  sure: Record<string, number[]>
+  noChance: Record<string, number>
 }
 
 export interface WikiPhoto {
