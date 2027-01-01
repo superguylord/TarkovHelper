@@ -122,6 +122,9 @@ export function Shell({ s, overlay }: { s: AppState; overlay?: boolean }) {
   const [tab, setTab] = useState<Tab>('briefing')
   const [plan, setPlan] = useState<RaidPlan | null>(null)
   const [mapRequest, setMapRequest] = useState<Nav['mapRequest']>(null)
+  // «персонаж создан заново» — до нажатия
+  const notice = s.live?.notice
+  const [hidden, setHidden] = useState<string | null>(null)
   const nav: Nav = {
     go: setTab,
     plan,
@@ -144,6 +147,15 @@ export function Shell({ s, overlay }: { s: AppState; overlay?: boolean }) {
             <span>
               <b>Вышла версия {s.update.version}</b>
               <small>Нажмите, чтобы обновить</small>
+            </span>
+          </button>
+        )}
+        {notice && notice.text !== hidden && (
+          <button className="update-alert ready" onClick={() => setHidden(notice.text)} title={`${notice.detail}\nНажмите, чтобы скрыть`}>
+            <span className="update-dot" />
+            <span>
+              <b>{notice.title}</b>
+              <small>{notice.text}</small>
             </span>
           </button>
         )}

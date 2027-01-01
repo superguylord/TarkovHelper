@@ -9,9 +9,33 @@ export interface LogEvents {
   onMap(nameId: string): void
   onRaid(inRaid: boolean): void
   onMode(profile: Profile): void
-  onTask(taskId: string, status: TaskStatus, profile: Profile, ts: string, trader: string): void
-  onFlea(profile: Profile): void
+  onTask(taskId: string, status: TaskStatus, profile: Profile, ts: string): void
+  onFlea(profile: Profile, ts: string): void
+  onCreate(profile: Profile, ts: string): void
   onStatus(text: string): void
+}
+
+export interface TaskEvent {
+  id: string
+  status: TaskStatus
+  ts: string
+  profile: Profile
+}
+
+/** Всё, что нужно из сохранённых логов: события квестов по порядку, создание персонажей, барахолка. */
+export interface LogScan {
+  events: TaskEvent[]
+  created: Partial<Record<Profile, string>> // когда персонаж создан в последний раз (новый сезон, вайп, сброс)
+  flea: Partial<Record<Profile, string>> // когда персонаж в последний раз открывал барахолку
+  before: Partial<Record<Profile, number>> // сколько событий квестов было у персонажа до его создания (у прежнего)
+  lastTs: string // время последнего события квеста
+}
+
+/** Итоговые статусы квестов персонажа по его событиям позже after (время в логах). */
+export function statuses(events: TaskEvent[], profile: Profile, after = ''): Map<string, TaskStatus> {
+  const out = new Map<string, TaskStatus>()
+  for (const e of events) if (e.profile === profile && e.ts > after) out.set(e.id, e.status)
+  return out
 }
 
 // Типы сообщений в push-notifications: 10 — квест взят, 11 — провален, 12 — выполнен
@@ -36,10 +60,21 @@ function readSwitches(text: string, into: Switches): void {
 
 // Запросы к барахолке: игра шлёт их, только когда барахолка открыта (с 15 уровня). Своего уровня
 // в логах нет, а это надёжный знак, что персонаж уже не ниже 15-го.
-const FLEA_RE = /https?:\/\/gw-(pvp-season|pvp|pve)\.escapefromtarkov\.com\/client\/ragfair\//g
+const FLEA_RE = /^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+)\|.*?https?:\/\/gw-(pvp-season|pvp|pve)\.escapefromtarkov\.com\/client\/ragfair\//gm
 
-function fleaProfiles(text: string): Profile[] {
-  return [...new Set([...text.matchAll(FLEA_RE)].map((m) => HOST_PROFILE[m[1]]))]
+// Персонаж создан заново: новый сезон, вайп или сброс профиля. Игра шлёт этот запрос, только когда
+// игрок выбирает сторону и позывной, — квесты прежнего персонажа к новому уже не относятся.
+const CREATE_RE = /^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+)\|.*?---> Request.*?https?:\/\/gw-(pvp-season|pvp|pve)\.[^/\s]+\/client\/game\/profile\/create\b/gm
+
+/** Последнее время каждого персонажа по совпадениям (время — группа 1, сервер — группа 2). */
+function lastByProfile(text: string, re: RegExp, into: Partial<Record<Profile, string>>): [string, Profile][] {
+  const found: [string, Profile][] = []
+  for (const m of text.matchAll(re)) {
+    const p = HOST_PROFILE[m[2]]
+    found.push([m[1], p])
+    if (m[1] > (into[p] ?? '')) into[p] = m[1]
+  }
+  return found
 }
 
 /** Какой персонаж был активен в момент ts (время в логах сравнивается как строки). */
@@ -68,23 +103,14 @@ function logDirs(gamePath: string): string[] {
  * Каждое уведомление — JSON-блок после строки со временем ("... Got notification | ChatMessageReceived").
  * lastTs — время последней строки из прошлого куска; возвращает время последней строки этого.
  */
-export function parseTaskEvents(
-  text: string,
-  onTask: (id: string, status: TaskStatus, ts: string, trader: string) => void,
-  lastTs = ''
-): string {
-  // dialogId уведомления — это торговец, от которого пришло сообщение о квесте
-  const re = /^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+)\||"dialogId": "([0-9a-f]{24})"|"type": (\d+),[^{}]*?"templateId": "([0-9a-f]{24})[ "]/gm
+export function parseTaskEvents(text: string, onTask: (id: string, status: TaskStatus, ts: string) => void, lastTs = ''): string {
+  const re = /^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+)\||"type": (\d+),[^{}]*?"templateId": "([0-9a-f]{24})[ "]/gm
   let m: RegExpExecArray | null
-  let trader = ''
   while ((m = re.exec(text))) {
-    if (m[1]) {
-      lastTs = m[1]
-      trader = ''
-    } else if (m[2]) trader = m[2]
+    if (m[1]) lastTs = m[1]
     else {
-      const status = TASK_MESSAGE[Number(m[3])]
-      if (status) onTask(m[4], status, lastTs, trader)
+      const status = TASK_MESSAGE[Number(m[2])]
+      if (status) onTask(m[3], status, lastTs)
     }
   }
   return lastTs
@@ -97,7 +123,6 @@ export class LogWatcher {
   private timer: NodeJS.Timeout | null = null
   private inRaid = false
   private switches: Switches = [] // смены персонажа в текущей сессии игры
-  private fleaSeen = new Set<Profile>()
   private pushTs = ''
 
   constructor(
@@ -116,39 +141,35 @@ export class LogWatcher {
     this.timer = null
   }
 
-  /** Персонажи, которые хоть раз пользовались барахолкой, — по всем сохранённым логам. */
-  fleaHistory(): Set<Profile> {
-    const result = new Set<Profile>()
-    for (const dir of logDirs(this.gamePath())) {
-      for (const f of readdirSync(dir).filter((f) => f.includes('backend'))) {
-        for (const p of fleaProfiles(readTail(join(dir, f), 0).text)) result.add(p)
-      }
-    }
-    return result
-  }
-
   /**
-   * Проходит по сохранённым логам и возвращает итоговые статусы квестов — отдельно для каждого персонажа.
-   * since — время из логов: события до него (включительно) пропускаются. lastTs — время последнего события.
+   * Один проход по всем сохранённым логам. События квестов — каждое со своим персонажем; что было у
+   * персонажа до его последнего создания, относится к прежнему персонажу и сюда не попадает.
    */
-  importAll(since = ''): { byProfile: Record<Profile, Map<string, TaskStatus>>; lastTs: string; traders: Map<string, string> } {
-    const byProfile: Record<Profile, Map<string, TaskStatus>> = { pvp: new Map(), season: new Map(), pve: new Map() }
-    const traders = new Map<string, string>()
-    let lastTs = since
+  scan(): LogScan {
+    const all: TaskEvent[] = []
+    const created: LogScan['created'] = {}
+    const flea: LogScan['flea'] = {}
     for (const dir of logDirs(this.gamePath())) {
       const files = readdirSync(dir)
       const switches: Switches = []
-      for (const f of files.filter((f) => f.includes('backend'))) readSwitches(readTail(join(dir, f), 0).text, switches)
+      for (const f of files.filter((f) => f.includes('backend'))) {
+        const text = readTail(join(dir, f), 0).text
+        readSwitches(text, switches)
+        lastByProfile(text, CREATE_RE, created)
+        lastByProfile(text, FLEA_RE, flea)
+      }
       for (const f of files.filter((f) => f.includes('push-notifications'))) {
-        parseTaskEvents(readTail(join(dir, f), 0).text, (id, st, ts, trader) => {
-          if (trader) traders.set(id, trader)
-          if (since && ts <= since) return
-          byProfile[profileAt(switches, ts)].set(id, st)
-          if (ts > lastTs) lastTs = ts
-        })
+        parseTaskEvents(readTail(join(dir, f), 0).text, (id, status, ts) => all.push({ id, status, ts, profile: profileAt(switches, ts) }))
       }
     }
-    return { byProfile, lastTs, traders }
+    const events: TaskEvent[] = []
+    const before: LogScan['before'] = {}
+    for (const e of all) {
+      if (e.ts > (created[e.profile] ?? '')) events.push(e)
+      else before[e.profile] = (before[e.profile] ?? 0) + 1
+    }
+    for (const p of Object.keys(flea) as Profile[]) if (flea[p]! <= (created[p] ?? '')) delete flea[p]
+    return { events, created, flea, before, lastTs: all.reduce((t, e) => (e.ts > t ? e.ts : t), '') }
   }
 
   private tick(): void {
@@ -165,7 +186,6 @@ export class LogWatcher {
       this.pending.clear()
       this.switches = []
       this.pushTs = ''
-      this.fleaSeen.clear()
       this.ev.onStatus(`Слежу за логами: ${latest.split(/[\\/]/).pop()}`)
     }
     let files: string[]
@@ -199,18 +219,18 @@ export class LogWatcher {
   private handle(kind: 'app' | 'push' | 'backend', text: string): void {
     if (kind === 'push') {
       // квест относится к персонажу, который был активен в момент уведомления (backend-лог читается раньше)
-      this.pushTs = parseTaskEvents(text, (id, st, ts, trader) => this.ev.onTask(id, st, profileAt(this.switches, ts), ts, trader), this.pushTs)
+      this.pushTs = parseTaskEvents(text, (id, st, ts) => this.ev.onTask(id, st, profileAt(this.switches, ts), ts), this.pushTs)
       return
     }
     if (kind === 'backend') {
       const before = this.switches.length
       readSwitches(text, this.switches)
       if (this.switches.length > before) this.ev.onMode(this.switches[this.switches.length - 1][1])
-      for (const p of fleaProfiles(text)) {
-        if (this.fleaSeen.has(p)) continue
-        this.fleaSeen.add(p)
-        this.ev.onFlea(p)
-      }
+      // создание персонажа — раньше барахолки: запросы к ней после создания относятся уже к новому
+      for (const [ts, p] of lastByProfile(text, CREATE_RE, {})) this.ev.onCreate(p, ts)
+      const flea: LogScan['flea'] = {}
+      lastByProfile(text, FLEA_RE, flea)
+      for (const p of Object.keys(flea) as Profile[]) this.ev.onFlea(p, flea[p]!)
       return
     }
     for (const line of text.split('\n')) {

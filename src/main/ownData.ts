@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { GameData, KappaSpawns, StoryNode, StoryStep, Task, WikiPhoto } from '@shared/types'
 
 // Свой набор данных о квестах (resources/data/wiki-quests.json): квесты, которых ещё нет в данных
-// tarkov.dev (сезон KORD BREACH, новые квесты обновлений), требования и главы сюжета. Собран из фактов
+// tarkov.dev (сезонные, новые квесты обновлений), требования и главы сюжета. Собран из фактов
 // EFT Wiki (лицензия CC BY-NC-SA, источник указывается в приложении). Само приложение вики не читает —
 // файл обновляется вместе с приложением.
 
@@ -97,6 +97,11 @@ function nameIndex(data: GameData): (name: string) => string | undefined {
   return (name) => ids.get(name)
 }
 
+// Когда заканчиваются сезоны сезонного PvP (EFT Wiki, «Сезоны»). Квесты закончившегося сезона
+// выполнить уже нельзя — их не показываем.
+const SEASON_END: Record<string, string> = { 'KORD BREACH': '2026-12-07T09:00:00Z' }
+const seasonOver = (season: string | null) => !!season && !!SEASON_END[season] && Date.now() > Date.parse(SEASON_END[season])
+
 /**
  * Квесты из своих данных, которых нет в данных tarkov.dev: сезонные (для сезонного персонажа) и те,
  * о которых персонаж уже знает из логов (новые квесты обновлений, ещё не попавшие в tarkov.dev).
@@ -106,7 +111,7 @@ export function extraTasks(data: GameData, opts: { season: boolean; known: Reado
   const idOfName = nameIndex(data)
   const out: Task[] = []
   for (const q of wiki().quests) {
-    if (q.story || (q.id && have.has(q.id))) continue
+    if (q.story || (q.id && have.has(q.id)) || seasonOver(q.season)) continue
     const wanted = (q.season && opts.season) || (!!q.id && opts.known.has(q.id))
     if (wanted) out.push(toTask(q, data, idOfName))
   }

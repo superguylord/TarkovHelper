@@ -2,12 +2,12 @@ import { app, BrowserWindow, dialog, globalShortcut, ipcMain, screen, shell } fr
 import { existsSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import type { GameData, GameMode, GoonsState, LiveState, OverlayMode, Profile, Progress, Settings, TaskStatus, RebuildPlan } from '@shared/types'
-import { FLEA_LEVEL, dataMode } from '@shared/types'
+import { FLEA_LEVEL, PROFILE_LABEL, dataMode } from '@shared/types'
 import { extrasBuild, initExtras } from '@extras'
 import { pruneOldVersions, readJson, writeJson } from './store'
 import { detectGamePath } from './gamePath'
 import { CACHE_VERSION, fetchGameData, fetchPrices, loadCached } from './tarkovData'
-import { LogWatcher } from './logWatcher'
+import { LogWatcher, statuses, type LogScan } from './logWatcher'
 import { ScreenshotWatcher } from './screenshotWatcher'
 import { scanPrice } from './priceScanner'
 import { searchItems } from './priceMatch'
@@ -95,6 +95,56 @@ function setTaskFor(p: Profile, id: string, status: TaskStatus): void {
   other.tasks[id] = status
   if (status === 'completed') pruneDoneMarks(other)
   writeJson(progressFile(p), other)
+}
+
+const PROFILES: Profile[] = ['pvp', 'season', 'pve']
+
+/** Когда создан персонаж, к которому относится прогресс ('' — неизвестно). События до этого — прежнего персонажа. */
+const bornOf = (p: Profile): string => (p === profile ? progress : loadProgress(p)).createdAt ?? ''
+
+/**
+ * Персонаж создан заново (новый сезон, вайп, сброс профиля): прогресс прежнего ему не принадлежит.
+ * Прежний откладываем в файл, новый начинаем с квестов из логов после создания. Свои заметки к квестам остаются.
+ */
+function startOver(p: Profile, ts: string, tasks: Map<string, TaskStatus>): void {
+  const old = p === profile ? progress : loadProgress(p)
+  const backup = `progress-${p}.before-${ts.slice(0, 10)}-${ts.slice(11, 16).replace(':', '')}.json`
+  writeJson(backup, old)
+  const fresh: Progress = { ...emptyProgress(), createdAt: ts, ...(old.questNotes ? { questNotes: old.questNotes } : {}) }
+  for (const [id, st] of tasks) fresh.tasks[id] = st
+  if (p === profile) {
+    progress = fresh
+    raiseFromQuests()
+    saveProgress()
+    send('progress', progress)
+    send('data', publicData()) // квесты из своих данных зависят от того, что знает персонаж
+  } else writeJson(progressFile(p), fresh)
+  const d = new Date(ts.replace(' ', 'T'))
+  const at = `${d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} в ${d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`
+  live.notice = {
+    title: `${PROFILE_LABEL[p]}: новый персонаж`,
+    text: `Создан ${at} — прогресс начат заново`,
+    detail: `Квесты, убежище и отметки прежнего персонажа не учитываются. Прежний прогресс сохранён в файл ${backup}`
+  }
+  pushLive()
+}
+
+/**
+ * Последнее создание каждого персонажа по логам. Уже известное не трогаем. Когда проверка запускается
+ * впервые (время создания ещё не записано), прогресс сбрасываем, только если в логах есть квесты
+ * прежнего персонажа, — иначе весь прогресс и так принадлежит нынешнему.
+ */
+function checkNewCharacters(scan: LogScan): void {
+  for (const p of PROFILES) {
+    const ts = scan.created[p]
+    const born = bornOf(p)
+    if (!ts || ts <= born) continue
+    if (born || scan.before[p]) startOver(p, ts, statuses(scan.events, p, ts))
+    else if (p === profile) {
+      progress.createdAt = ts
+      saveProgress()
+    } else writeJson(progressFile(p), { ...loadProgress(p), createdAt: ts })
+  }
 }
 
 function send(channel: string, payload: unknown): void {
@@ -296,7 +346,7 @@ function raiseFromQuests(): boolean {
  * нельзя сказать, что квест «чужой» — его мог раньше выполнить и этот персонаж.
  */
 function rebuildPlan(): RebuildPlan {
-  const own = logs.importAll().byProfile[profile]
+  const own = statuses(logs.scan().events, profile, bornOf(profile))
   const plan: RebuildPlan = { profile, update: [], same: 0 }
   for (const [id, st] of own) {
     if (progress.tasks[id] === st) plan.same++
@@ -318,24 +368,22 @@ function markSeen(ts: string): void {
   writeJson(LOG_STATE, { seenUntil })
 }
 
-/** Применяет события из логов после seenUntil ко всем персонажам. Возвращает, сколько квестов затронуто. */
-function catchUpLogs(): number {
-  const { byProfile, lastTs } = logs.importAll(seenUntil)
-  if (!seenUntil) {
-    // первый запуск с этой функцией: прошлое не трогаем (для него есть «Пересобрать из логов»),
-    // только запоминаем, докуда логи уже есть
-    markSeen(lastTs)
-    return 0
-  }
-  let n = 0
-  for (const p of Object.keys(byProfile) as Profile[]) {
-    for (const [id, st] of byProfile[p]) {
-      setTaskFor(p, id, st)
-      n++
+/** Применяет события из логов после seenUntil ко всем персонажам. */
+function catchUpLogs(scan: LogScan): void {
+  // первый запуск с этой функцией: прошлое не трогаем (для него есть «Пересобрать из логов»),
+  // только запоминаем, докуда логи уже есть
+  if (seenUntil) {
+    for (const p of PROFILES) {
+      const born = bornOf(p)
+      for (const [id, st] of statuses(scan.events, p, born > seenUntil ? born : seenUntil)) setTaskFor(p, id, st)
     }
   }
-  markSeen(lastTs)
-  return n
+  markSeen(scan.lastTs)
+}
+
+/** Барахолка открыта у персонажа, если он пользовался ею после своего создания. */
+function fleaFromLogs(scan: LogScan): void {
+  for (const p of PROFILES) if ((scan.flea[p] ?? '') > bornOf(p)) markFlea(p)
 }
 
 /** Файлы прежних версий, которые больше не нужны: кэш tarkov.help и связи сезонных квестов. */
@@ -424,11 +472,17 @@ const logs = new LogWatcher(() => settings.gamePath, {
   onTask(id, status, p, ts) {
     // при запуске приложение читает текущую сессию с начала — уже учтённое пропускаем
     if (ts && ts <= seenUntil) return
+    // событие прежнего персонажа (до того, как его создали заново)
+    if (ts && ts <= bornOf(p)) return
     setTaskFor(p, id, status)
     markSeen(ts)
   },
-  onFlea(p) {
-    markFlea(p)
+  onFlea(p, ts) {
+    if (ts > bornOf(p)) markFlea(p)
+  },
+  onCreate(p, ts) {
+    // при запуске текущая сессия читается с начала — это создание уже учтено
+    if (ts > bornOf(p)) startOver(p, ts, new Map())
   },
   onStatus(text) {
     if (live.logStatus === text) return
@@ -611,14 +665,19 @@ function registerIpc(): void {
   ipcMain.handle('kappa:spawns', () => kappaSpawns())
   ipcMain.handle('progress:import', () => {
     // у каждого персонажа свои квесты: в текущего — в память, остальным — в их файлы
-    const { byProfile, lastTs } = logs.importAll()
-    for (const p of Object.keys(byProfile) as Profile[]) for (const [id, st] of byProfile[p]) setTaskFor(p, id, st)
-    markSeen(lastTs)
-    for (const p of logs.fleaHistory()) markFlea(p)
+    const scan = logs.scan()
+    let own = 0
+    for (const p of PROFILES) {
+      const list = statuses(scan.events, p, bornOf(p))
+      for (const [id, st] of list) setTaskFor(p, id, st)
+      if (p === profile) own = list.size
+    }
+    markSeen(scan.lastTs)
+    fleaFromLogs(scan)
     raiseFromQuests()
     saveProgress()
     send('progress', progress)
-    return byProfile[profile].size
+    return own
   })
   // «У меня есть» / «Нету» из плана рейда: у предмета одна отметка из двух
   ipcMain.handle('progress:note', (_e, id: string, text: string) => {
@@ -725,26 +784,19 @@ app.whenReady().then(() => {
   removeOldCaches()
   progress = loadProgress(profile)
   live.profile = profile
-  if (firstSplit) {
-    writeJson(progressFile('pvp'), loadProgress('pvp'))
-    try {
-      const { byProfile } = logs.importAll()
-      for (const p of ['season', 'pve'] as Profile[]) for (const [id, st] of byProfile[p]) setTaskFor(p, id, st)
-    } catch (e) {
-      console.warn('Не удалось разобрать логи при разделении прогресса:', e)
-    }
-  }
-  // квесты из сессий, сыгранных, пока приложение было закрыто
+  if (firstSplit) writeJson(progressFile('pvp'), loadProgress('pvp'))
+  // один проход по всем сохранённым логам игры — для всего, что ниже
   try {
-    catchUpLogs()
+    const scan = logs.scan()
+    if (firstSplit) for (const p of ['season', 'pve'] as Profile[]) for (const [id, st] of statuses(scan.events, p)) setTaskFor(p, id, st)
+    // персонажа создали заново (новый сезон, вайп), пока приложение было закрыто
+    checkNewCharacters(scan)
+    // квесты из сессий, сыгранных, пока приложение было закрыто
+    catchUpLogs(scan)
+    // барахолка в старых сессиях игры: уровень персонажа не ниже 15-го
+    fleaFromLogs(scan)
   } catch (e) {
-    console.warn('Не удалось догнать логи:', e)
-  }
-  // барахолка в старых сессиях игры: уровень персонажа не ниже 15-го
-  try {
-    for (const p of logs.fleaHistory()) markFlea(p)
-  } catch (e) {
-    console.warn('Не удалось проверить барахолку по логам:', e)
+    console.warn('Не удалось разобрать логи игры:', e)
   }
   // убранные виды карты («Классика», «Хаки», «Тёмная») заменяем «Схемой»
   if (settings.mapStyle !== 'scheme' && settings.mapStyle !== 'detailed') settings.mapStyle = 'scheme'

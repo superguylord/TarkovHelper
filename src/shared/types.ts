@@ -272,6 +272,7 @@ export interface Progress {
   kappaFound?: string[] // предметы «Коллекционера», отмеченные найденными
   questNotes?: Record<string, string> // свои заметки к квестам (id квеста -> текст)
   lostItems?: string[] // отмечено «Нету»: предмета нет, а купить негде — такие квесты не показываются на картах
+  createdAt?: string // когда создан персонаж, к которому относится прогресс (время из логов игры)
 }
 
 export const FLEA_LEVEL = 15 // с этого уровня открывается барахолка
@@ -324,6 +325,7 @@ export interface LiveState {
   logStatus: string
   dataStatus: string
   hotkeyProblems: string[] // клавиши, которые не удалось занять (заняты другой программой или записаны неверно)
+  notice?: { title: string; text: string; detail: string } // разовое сообщение: персонаж создан заново
 }
 
 /** Доклад о Кочевниках (Отступники: Big Pipe, Birdeye, Knight) из tarkov.dev. */
